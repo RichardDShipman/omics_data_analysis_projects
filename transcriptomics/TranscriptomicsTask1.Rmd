@@ -1,0 +1,269 @@
+---
+title: "TranscriptomicsTask1"
+author: "Richard Shipman"
+date: "2025-02-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Libraries
+
+```{r}
+#General purposes and plot libraries
+library(ggplot2) 
+library(GEOquery)
+library(readr)
+library(biomaRt)
+
+library(tidyverse)
+library(ggrepel)
+library(ggfortify) #for PCA
+library(pheatmap)
+
+# DEA
+library(limma)
+library(edgeR)
+library(DESeq2)
+library(sva)
+
+#Libraries to make reports
+library(knitr)
+library(DT)
+
+# mSigDB
+library(msigdbr) 
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(GSEABase)
+```
+
+# Background (from handout): 
+
+Breast cancer in men is rare but serious condition. The aim of this practical is to study sex differences in breast cancer. For that The Cancer Genome Atlas (TCGA) project breast cancer data was downloaded and prepared in the practical.RData object, which contains:
+
+• dataM with raw counts. Columns correspond to different samples and genes are in rows
+
+• sampleVariables with some variables of the samples in dataM. SAMPLE_ID column should match to column names in dataM
+
+# Data Loading
+
+```{r}
+load("practical.RData")
+```
+
+# Analysis Questions
+
+To compare breast cancer between males and females follow the steps:
+
+1. Select male samples (N=12)
+```{r}
+males <- subset(sampleVariables, SEX == "Male")
+```
+
+2. Select female samples (N=1070). Using your birthday date set a seed (set.seed function) to randomly select 12 female samples (sample function)
+```{r}
+# Set seed
+set.seed(101192)
+
+# Select 12 females randomly
+females <- subset(sampleVariables, SEX == "Female")
+females_selected <- females[sample(nrow(females), 12), ]
+
+# Merge males and females
+data <- rbind(males, females_selected)
+rm(males, females, females_selected)
+#head(data)
+
+# datatable
+datatable(data)
+```
+
+3. Obtain the counts table and variables table of the 24 selected samples
+```{r}
+# Filter count matrix (dataM) for the selected 24 sample IDs
+counts_table <- dataM[, data$SAMPLE_ID]
+
+# View the first few rows
+#head(counts_table)
+
+# Select only metadata for the 24 samples
+variables_table <- subset(sampleVariables, SAMPLE_ID %in% data$SAMPLE_ID)
+
+# View the first few rows
+#head(variables_table)
+
+# datatable
+datatable(counts_table)
+
+# datatable
+datatable(variables_table)
+```
+
+4. Compute library sizes
+```{r}
+# Compute library sizes (sum of counts per sample)
+library_sizes <- colSums(counts_table)
+
+# Convert to a dataframe 
+library_sizes_df <- data.frame(SAMPLE_ID = names(library_sizes), LibrarySize = library_sizes)
+
+# View the first few rows
+#head(library_sizes_df)
+
+# datatable
+datatable(library_sizes_df)
+```
+5. Compute TMM normalized values
+```{r}
+#Normalization using TMM (edgeR package)
+d <- DGEList(counts = counts_table)
+Norm.Factor <- calcNormFactors(d, method = "TMM")
+countsTMM <- cpm(Norm.Factor, log = T)
+
+# Compute TMM normalized values without log transformation
+countsTMMnoLog <- cpm(Norm.Factor, log = F) 
+
+# Histogram of counts TMM
+hist(countsTMM[,1], xlab="log2-ratio", main="TMM") 
+```
+
+6. Perform sample aggregation. Comment on this distribution
+```{r}
+# Euclidean distance sample aggregation
+clust.cor.ward <- hclust(dist(t(countsTMM)),method="ward.D2")
+
+# plot the dendrogram
+plot(clust.cor.ward, main="hierarchical clustering", hang=-1,cex=0.8)
+```
+
+7. Study statistical differences in the covariates AGE, and TUMOR_TYPE between selected female and male samples.
+```{r}
+# AGE
+# Distribution of AGE
+hist(data$AGE, main="Age Distribution", xlab="Age", col="lightblue")
+
+# Perform Shapiro-Wilk test for normality
+shapiro.test(data$AGE) 
+
+# AGE follows normal distribution, use t-test:
+t.test(AGE ~ SEX, data=data)
+
+```
+AGE is a continuous variable, so we can use a t-test to compare the means of the two groups. Since p > 0.05 for Shapiro-Wilk normality test, we fail to reject the null hypothesis, indicating that the data may be normally distributed. A T-test was performed and the p-value is not significant, suggesting that there is no substantial difference in age between the two groups.
+
+```{r}
+# TUMOR_TYPE
+# Create a contingency table
+table_tumor_sex <- table(data$TUMOR_TYPE, data$SEX)
+print(table_tumor_sex)
+
+# If expected frequencies < 5, use Fisher’s Exact Test
+fisher.test(table_tumor_sex)
+```
+TUMOR_TYPE is a categorical variable and small sample frequency, so we can use a Fisher's exact test to compare the two groups. 
+
+Note, due to the small sample size here for the 24 selected samples, the p-values are not reliable. In a real study, more samples would be needed to draw conclusions.
+
+8. Obtain differentially expressed genes (DEG). Choose a method and justify the variables included in the model, each step performed to obtain the list and DEG selection criteria. Specify the thresholds taken to obtain the final list of DEG
+```{r}
+# Create DGEList object
+dge <- DGEList(counts = counts_table)
+
+# Apply TMM normalization
+dge <- calcNormFactors(dge)
+
+# Create model matrix
+design <- model.matrix(~ SEX + AGE + TUMOR_TYPE, data=data)
+
+# Check the design matrix
+head(design)
+
+# Estimate Dispersion
+dge <- estimateDisp(dge, design)
+
+# Fit the Model and Test for Differential Expression
+fit <- glmFit(dge, design)
+lrt <- glmLRT(fit, coef = "SEXMale")  # Testing Male vs Female
+
+# Get table of DEGs
+deg_results <- topTags(lrt, n = Inf)
+
+# View first few DEGs
+#head(deg_results$table)
+
+# Apply / select thresholds
+deg_filtered <- deg_results$table[deg_results$table$FDR < 0.05 & abs(deg_results$table$logFC) > 1,]
+
+# View the number of DEGs
+dim(deg_filtered)
+
+# Print Table after filter by thresholds values
+#head(deg_filtered)
+
+# datatable
+datatable(deg_filtered)
+```
+
+9. Generate a heat map for the results
+```{r}
+# Select top 50 DEGs
+top_genes <- rownames(head(deg_filtered, 50))
+
+# Extract normalized expression values for these genes
+heatmap_data <- cpm(dge, log=TRUE)[top_genes, ]
+
+# Generate heatmap
+pheatmap(heatmap_data, cluster_rows=TRUE, cluster_cols=TRUE, main="Top 50 DEGs")
+```
+
+10. Perform functional analysis using the Hallmark collection of the molecular signatures database (mSigDB)
+```{r}
+# Hallmark
+H <- msigdbr(species = "Homo sapiens", category = "H")
+
+#H
+
+H.entrez <- H %>% dplyr::select(gs_name, entrez_gene)
+H.symbol <- H %>% dplyr::select(gs_name, gene_symbol)
+dim(table(H$gs_name))
+
+# C2
+C2 <- msigdbr(species = "Homo sapiens", category = "C2")
+C2.symbol <- C2 %>% dplyr::select(gs_name, gene_symbol)
+
+# Convert H.symbol to a list of GeneSets
+gsH_list <- lapply(unique(H.symbol$gs_name), function(set_name) {
+    genes <- unique(H.symbol$gene_symbol[H.symbol$gs_name == set_name])
+    GeneSet(setName = set_name, geneIds = genes)
+})
+
+gsC2_list <- lapply(unique(C2.symbol$gs_name), function(set_name) {
+    genes <- unique(C2.symbol$gene_symbol[C2.symbol$gs_name == set_name])
+    GeneSet(setName = set_name, geneIds = genes)
+})
+
+# Create the GeneSetCollection
+gsH <- GeneSetCollection(gsH_list)
+gsC2 <- GeneSetCollection(gsC2_list)
+
+# enrichment
+resE <- enricher(top_genes, TERM2GENE=C2.symbol)
+
+# some plots
+barplot(resE) # barplot
+dotplot(resE) # dotplot
+#cnetplot(resE) # Gene-concept plot: network of genes and gene sets - some bug causing it to not work on my system.
+heatplot(resE) # Heat map, genes in gene sets
+```
+11. Drive some conclusions about the sex differences and the impact of the analysis
+
+The Differential Gene Expression (DEG) analysis found sex differences in gene expression, with Y-linked genes like RPS4Y1, DDX3Y, and USP9Y being male-specific and the XIST gene upregulated in females, as expected. This suggests a link between gene expression and biological sex characteristics for breast cancer in men and women. 
+
+The functional analysis reveals enriched pathways related to PYEON CANCER HEAD AND NECK VS CERVICAL DN, MCLACHLAN DENTAL CARIES UP, SENGUPTA NASOPHARYNGEAL CANCINOMA WITH LMP1 DN response (to name few from above), implying these cancer pathways could underlie sex-specific traits or health risks. However, the study's small sample size (n = 24), emphasizing the need for larger, more comprehensive studies to validate these findings and explore unexpected DEG patterns further such as using the complete dataset instead of a subset. The functional analysis may be selecting for functions that are over represented in the 24 selected samples. A subset was used in this study for learning purposes only.
+
+Delivery:
+1. A summary html report with results, graphs and comments of each step
+2. Original R or markdown(rmd) file). The R code should be reproducible and without errors (except for the directories).

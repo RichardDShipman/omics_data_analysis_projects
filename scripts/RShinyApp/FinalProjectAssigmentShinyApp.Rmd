@@ -1,0 +1,140 @@
+---
+title: "Final Project Assigment Shiny App"
+author: "Richard Shipman"
+date: "2025-01-16"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Outline
+
+-   Introduction
+-   Libraries
+-   Part 1: Data Summary
+-   Part 2: Shiny App
+-   Conclusion
+
+# Introduction
+
+The following R Markdown report is for the Bioinformatics final evaluation task for the R programming portion of the course. The task is to create a Shiny App that will display a summary of the data from the provided dataset. The dataset is from a multicentric study in Alzheimer’s disease and contains longitudinal data for participants with different diagnoses. This report is broken into two parts. Part 1 will provide a summary of the data, while part 2 will describe the Shiny App created for the task. This will cover the creation and use of this app.
+
+# Libraries
+
+The following libraries are required to run the Shiny App. These libraries are necessary for reading the data, creating the Shiny App, and generating the plots and tables used in the app.
+
+```{r}
+library(readxl) # read excel files
+library(shinydashboard) # shiny dashboard
+library(DT) # data tables
+library(ggplot2) # ggplot
+library(plotly) # interactive plots
+library(dplyr) # data man.
+
+```
+
+# Part 1: Data Summary
+
+This first part of the report will provide a summary of the data from the provided ADNI dataset. The following two sections will cover the data description and the summary statistics requested about the dataset.
+
+## Data Description
+
+For this markdown report, I utilized the dataset from the Excel file dataADNIMERGE.xlsx. I only grab certain columns due to errors from data loading. The dataset was exported as a CSV file from Excel. This dataset stems from a multicenter study on Alzheimer’s disease and includes longitudinal information on participants with various diagnoses of neuro-degenerative disorders and/or progression of Alzheimer's Disease. To proceed, it is necessary to filter the observations to include only those recorded at baseline (as indicated by the VISCODE variable) and focus on a final dataset containing the following variables: ORIGPROT (batch), DX.bl (baseline diagnosis), AGE (age at baseline), PTGENDER (sex), PTEDUCAT (years of education), APOE4 (APOE-e4 genotype: 0 for non-carriers, 1 for heterozygous carriers, and 2 for homozygous carriers), ABETA.bl (baseline amyloid-beta levels), PTAU.bl (baseline pTau levels), and MMSE.bl (baseline memory score from the MMSE test).
+
+```{r, echo=FALSE, error=TRUE}
+# Load the csv
+data <- read.csv("DataADNIMERGE.csv", colClasses = c(
+  RID = "numeric", SITE = "numeric", AGE = "numeric", EXAMDATE = "Date"
+))
+
+# Subset observations for baseline (VISCODE = "bl") and select the required variables
+data <- data %>%
+  filter(VISCODE == "bl") %>%
+  select(ORIGPROT, DX.bl, AGE, PTGENDER, PTEDUCAT, APOE4, ABETA.bl, PTAU.bl, MMSE.bl)
+
+```
+
+## Summary Statistics
+
+The ADNI dataset contain information on a total of 2404 entries and or individuals, since this is a longitudinal study, individual may have repeat entities for mutliple data collection points. The proportion of women to men was roughly 1:1, with 52.5% of the participants being male and 47.5% being female. The clinical diagnosis of the participants at baseline was plotted as a barplot to display frequency of the clinical diagnosis in the dataset. The mean age of the participants was 72.95 years. A histogram of the age distribution was also plotted to visualize the age distribution of the participants in the dataset.
+
+```{r}
+# number of participants
+nrow(data)
+```
+
+```{r}
+# proportion women to men
+table(data$PTGENDER)
+# percentage proportion women to men
+prop.table(table(data$PTGENDER)) * 100
+
+```
+
+```{r}
+# barplot of clnical diagnosis (DX.bl) of the participants
+table(data$DX.bl)
+
+barplot(table(data$DX.bl),
+        main = "Clinical Diagnosis of Participants",
+        xlab = "Diagnosis",
+        ylab = "Frequency",
+        col = "lightblue")
+```
+
+```{r}
+# define age as numeric
+data$AGE <- as.numeric(data$AGE, rm.na = TRUE)
+
+# mean age
+summary(data$AGE, rm.na = TRUE)
+
+# histogram of age
+hist(data$AGE,
+     main = "Histogram of Age",
+     xlab = "Age",
+     ylab = "Frequency",
+     col = "lightblue")
+```
+
+# Part 2: Details on the Shiny App
+
+The second part of this report relates to the creation and functionality of the Shiny App created for the final evaluation task. This section will be in three parts: deployment of the app to the web, explanations on shiny components, and the visual elements and plots used in this report.
+
+## Deployments of the App
+
+The Shiny App was deployed to the shinyapps.io platform. The app was deployed below to provide ease of access via the web. The link to the app is provided below. App deployment was handled with the `rsconnect` package.
+
+Link: <http://richard-shipman.shinyapps.io/rshinyapp>
+
+## Main elements (Shiny Components)
+
+There are four main Shiny compoenents used in the Shiny App created for this task. These components include: the data, the UI, the server, and the shinyApp() function. Each of these components is described below and provide a necessary function for the Shiny App to run. These elements work together to create the Shiny App and provide the user with an interactive way to view the data from the ADNI dataset.
+
+-   **data**: The data was first loaded from the provided dataset file and stored as a variable titled `data`. This is where the primary dataset is loaded and stored for use in the Shiny App.
+
+-   **ui**: The UI function contains the code necessary to generate the UI's layout, side panel structure, and body. The UI was broken into 5 tabs. One for an introduction which displayed a markdown (.md) file with a basic summary of the ShinyApp dashboard page. The UI is then split into four tabs, each with a different focus. The first tab displays a static table of the data, the second tab shows a reactive table of the data, the third tab contains a static plot, and the fourth tab includes a reactive plot.
+
+-   **server**: The server function contains the logic needed to compute the actions for ShinyApp. This includes the code to generate the reactive table and plot, as well as the code to display the static table and plot. Without this function, the ShinyApp would not be able to display the data in a reactive manner.
+
+-   **shinyApp**(ui, server): Running this function, `shinyApp()`, started the web service running locally on the device. The ShinyApp can then be accessed through a webpage or view the popup window which shows up when the App is ran from RStudio. The user interface is split up into five tab groups with the introduction tab being hte landing page when the app is started. The function `shinyApp()` is the final step in the Shiny App creation process and is necessary to run the app.
+
+## Main Sections, Tables and Plots
+
+The Shiny App is designed to display a summary of the data from the provided dataset. The app is broken into five tabs, each with a different focus. The first tab provides an introduction to the app, the second tab displays a static table of the data, the third tab shows a reactive table of the data, the fourth tab contains a static plot, and the fifth tab includes a reactive plot. Below are brief descriptions of each tab.
+
+-   Main introduction tab: The first tab provides an introduction to the app and a brief summary of the data. This tab is the landing page when the app is started. This is accomplished via the use of loading a markdown (.md) file into the UI. Any information that is stored and properly formatted in the markdown file will be displayed in this tab.
+
+-   Static table tab: The second tab displays a static table of the Observations from the dataset. This table is not reactive and does not change based on user input. The table displays the data in a data table format. The user can explore the data and filter columns based on their preferences.
+
+-   Reactive table tab: The third tab displays a reactive table of the Observations from the dataset. This table is reactive and changes based on user input of proportion of individuals. Users can select a proportion of individuals (ranging from 40% to 80%) to be randomly sampled from the data. The filtered subset is dynamically generated and summarized using the gtsummary and gt packages. This feature allows for flexible data exploration by enabling users to adjust the sample size and observe variations in summary statistics, making it a valuable tool for analyzing patient demographics and clinical variables.
+
+-   Static plot tab: The fourth tab displays a static plot of the data. The plot is a histogram of the AGE variable in the dataset. The plot is not reactive and does not change based on user input. The plot provides a visual representation of the age distribution of the participants in the dataset with ggplot2 plotting functions.
+
+-   Reactive plot tab: The final tab displays a reactive plot of the data. The dynamic boxplot is reactive and changes based on user input. The Dynamic Boxplot allows users to comparing age distributions across different categorical variables. Users can select a variable—such as education level, gender, or diagnosis status—via a dropdown menu, and the app updates the visualization accordingly. The plot is created using ggplot2 and plotly, enabling interactive exploration of data trends. Outliers are highlighted in red for better visibility, helping to identify potential variations in age distribution across different groups.
+
+# Conclusion
+
+In conclusion, this report has provided a summary of the data from the provided dataset and described the Shiny App created for the final evaluation task. The Shiny App was deployed to the shinyapps.io platform and is accessible via the web. The app is broken into five tabs, each with a different focus, and provides a summary of the data from the dataset. The app is designed to display a static table, a reactive table, a static plot, and a reactive plot. The app is user-friendly and provides an interactive way to view the data from the dataset. The app is a useful tool for exploring the data and gaining insights into the dataset.

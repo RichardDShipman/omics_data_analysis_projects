@@ -1,0 +1,428 @@
+---
+title: "Genetic Association Studies - Final Exercise"
+author: "Richard Shipman"
+date: "2024-6-17"
+output: pdf_document
+editor_options: 
+  markdown: 
+    wrap: 72
+always_allow_html: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Outline
+
+-   Introduction
+
+-   Description of Analysis of Phenotypes and Covariates
+
+-   Methods
+
+-   Results
+
+-   Discussion and Conclusion
+
+-   Appendix
+
+# Introduction
+
+The aim of this exercise is to perform a genetic association study to find those SNPs which are associated with Alzheimer’s disease status (DISEASE_STATUS). This study is part of the final evaluation of the Genomics course. The data used for this final exercise correspond to data from the Alzheimer’s Disease Neuroimaging Initiative (ADNI). ADNI is a longitudinal multicenter study designed to develop clinical, imaging, genetic, and biochemical biomarkers for the early detection and tracking of Alzheimer’s disease (AD). Since its launch more than a decade ago, the landmark public-private partnership has made major contributions to AD research, enabling the sharing of data between researchers around the world (https: //adni.loni.usc.edu/about/). The GWAS analysis will be performed using the data provided by instructors. The data contains information of around 800 individuals (200 normal controls, 400 individuals with cognitive decline, and 200 mild AD). The following R Markdown report will detail the process of the analysis.
+
+# Descriptive analysis of phenotype and covariates
+
+The phenotype data is loaded and the first few rows are displayed. The data contains the following columns: ID, STUDY, CODE, EXAMDATE, DISEASE_STATUS, AGE, REPORTED_SEX, YEARS_EDUCATION, APOE4. PC1 and PC2 were loaded and added to the phenotype data from a separate file and contain the first two principal components of the data. The DISEASE_STATUS column contains the status of the individual (CN, LMCI, AD). CN and LMCI were combined when building the model. The AGE column contains the age of the individual. The REPORTED_SEX containing the sex of the individual. The YEARS_EDUCATION column contains the years of education of the individual. The APOE4 column contains the APOE4 clinical status of the individual. 
+
+# Methods
+
+To perform Genome Wide Association Study (GWAS) analysis, the R programming language was used alongside a series of GWAS tailored packages. The following libraries were used in this analysis: snpStats, SNPassoc, ggplot2, MASS, PredictABEL, and SNPRelate. The analysis was carried out in RStudio in an RMarkdown document.
+
+The following steps were performed: SNP QC/sample QC, sex discrepancies, heterozygosity, IBD, and association analysis. The data was loaded and the QC was performed. The SNPs that did not pass the QC were removed. The individuals that did not pass the QC were also removed. 
+
+When building the association model, a binominal model was selected for due to the nature of binary outcome, with or without AD. The model incorporated the phenotype data AGE, REPORTED_SEX, YEARS_EDUCATION, APOE4 status, and PC1 + PC2 on top of the varying SNP values to see which of these SNPs might be associated with AD. The disease status was transformed into a factor with two levels, grouping CN and LMCI for control and AD for disease. The association analysis was performed using the snp.rhs.tests function under binomial family conditions. 
+
+The lambda was calculated and a Q-Q plot was created to assess population stratification.
+
+A SNPs table of the results from the model above was created and then later filtered based on a selection critria of p_value < 1e-8 which later had to be changed to p_value < 1e-5 due to no SNPs passing the original threshold. The table was then displayed using the datatable function.
+
+A Manhattan plot was created to highlight those SNPs that were statistically significant after Bonferroni correction. 
+
+The odds function was used to calculate the OR under dominant, recessive, and additive models. Finally, a genetic score was created by combining the SNPs and its performance was assessed in an association model. (This was attempt but I was unable to get this to work with the data.)
+
+# Results
+
+The results of the QC steps were as follows for SNPs. 42467 SNPs were removed for bad call rate, 58344 SNPs were removed for low MAF, and 112 SNPs were removed for not passing the HWE test. The total number of SNPs that did not pass QC was 99009.
+
+The lambda value was calculate, which indicates that there is no population stratification in the data. The Q-Q plot also supports this, as the observed p-values are close to the expected p-values. This suggests that the model is not biased by population stratification.
+
+The association analysis resulted in a list of the top 5 SNPs associated with Alzheimer's disease status. These are displayed in a datatable below, along with chromosome coordinate and additional genomic information. The following SNPs were found to be associated with Alzheimer's disease status: rs10955311, rs17793351, rs11253696, rs11857713, rs4778636 after adjusting the p-value threshold to 1e-5. These SNPs and their respective p-values are displayed in the data table below.
+
+# Discussion and conclusions
+
+This Genome-Wide Association Study (GWAS) was conducted to identify single nucleotide polymorphisms (SNPs) associated with Alzheimer’s disease status (DISEASE_STATUS), along with reported clinical phenotypes and lifestyle habits. The study highlights the effectiveness of using groups of SNPs as predictive outcomes for Alzheimer’s disease progression when evaluated alongside the clinical variables incorporated into the model. However, this approach may be limiting in future studies, as not all samples may have access to the same extent of clinical variable data when considering the model put forth in this analysis.
+
+When the selected SNPs from the model were compared to public data available at ebi.ac.uk, each SNP provided additional information on its background. Notably, half of these SNPs had not been previously mentioned in literature. rs10955311 is linked to the genes BAALC antisense RNA 1 and BAALC binder of MAP3K1 and KLF4, which are associated with a relevant prognostic marker in intermediate-risk acute myeloid leukemia. rs11253696 is associated with the genes ferritin light chain pseudogene 19 (not a real protein-encoding gene but resembles an iron-carrying protein) and MINDY lysine 48 deubiquitinase 3, a caspase-associated recruitment domain that may function in apoptosis. rs4778636 is linked to the gene interleukin 16, a pro-inflammatory pleiotropic cytokine. No identified gene results were found for SNPs rs17793351 and rs11857713. These findings are intriguing and could be utilized in future studies to further elucidate the genetic basis of Alzheimer’s disease, suggesting potential involvement of an immune/inflammation/cell death pathway in disease progression.
+
+## Side Note:
+
+On a side note, this project was difficult for me to sort through the GWAS learning content and apply it to the data provided. I found the material confusing and have been struggling with this project since I started it. Right now I have the code working in a way were I skip steps if I can not figure out how to get the pipeline to run. I can grasp the process conceptually but in application at least in this setup, I have having much issue. The other analysis projects in other classes have not had this level of confusion for me and I cant seem to pinpoint what I am missing. I am spending too much time on this project and missing out on the other course content debugging this and getting behind. Before the second turn in, I need some additional assistance to complete this analysis workflow. I am trying my best to work through this content.
+
+# Appendix
+
+The following sections will cover the code used in the analysis.
+
+# Libraries
+
+The following libraries were used in this analysis...
+
+```{r}
+# if (!require("BiocManager", quietly = TRUE))
+#  install.packages("BiocManager")
+# BiocManager::install("snpStats")
+
+# if (!require("BiocManager", quietly = TRUE))
+#     install.packages("BiocManager")
+# 
+# BiocManager::install("SNPRelate")
+```
+
+# Libraries
+
+```{r}
+library(snpStats) # for reading PLINK files
+library(SNPassoc) # for association analysis
+library(ggplot2) # for plotting
+library(MASS) # for stepAIC
+library(PredictABEL) # for odds function
+library(SNPRelate) # IBD
+library(DT) # for displaying tables
+library(tidyverse)
+library(ggrepel)
+
+source("https://raw.githubusercontent.com/isglobal-brge/book_omic_association/master/R/manhattanPlot.R")
+
+```
+
+# Data Loading
+
+A BIT OF HELP (first step):
+
+```{r}
+# A BIT OF HELP (first step):
+feno <- read.delim("adni_demographic.txt", sep = " ") 
+# If you use raw ADNI1 data:
+plink <- read.plink("ADNI_cluster_01_forward_757LONI") 
+
+# If you use after QC data:
+#plink <- read.plink("ADNI_QC_FINAL") 
+names(plink)
+
+# genotypes 
+geno <- plink$genotypes 
+
+# annotation
+annotation <- plink$map 
+
+# phenotype
+family <- plink$fam 
+
+# rownames
+rownames(geno) <- family$member 
+rownames(feno) <- feno$ID 
+head(feno)
+
+# check if identitical
+identical(rownames(feno), rownames(geno))
+
+# if FALSE
+ids <- intersect(rownames(feno), rownames(geno))
+geno <- geno[ids, ]
+feno <- feno[ids, ]
+identical(rownames(feno), rownames(geno))
+
+# load PCA data
+PCA_data <- read.table("PC_ADNI.mds", header = TRUE, sep = "", stringsAsFactors = FALSE)
+
+# add first two components to feno.qc
+feno <- data.frame(feno, PCA_data[, 4:5])
+
+# rename C1 and C2 to PC1 and PC2
+names(feno)[names(feno) == "C1"] <- "PC1"
+names(feno)[names(feno) == "C2"] <- "PC2"
+
+```
+
+# Analysis Questions
+
+You need to do the following tasks:
+
+• Perform all the required steps (QC and association analyses) to find
+those SNP which are associated with Alzheimer’s disease status
+(DISEASE_STATUS). Adjust the models by age, sex, years of education,
+apoe4 status and the two first principal components.
+
+```{r}
+# QC of SNPs
+#    SNPs with a high rate of missing;
+#    rare SNPS (e.g. having low minor allele frequency (MAF); and
+#   SNPs that do not pass the HWE test.
+
+# The function col.summary() offers different summaries (at SNP level) that can be used in QC
+info.snps <- col.summary(geno)
+head(info.snps)
+
+controls <- feno$DISEASE_STATUS == 'CN'
+geno.controls <- geno[controls,]
+info.controls <- col.summary(geno.controls)
+
+use <- info.snps$Call.rate > 0.95 &
+       info.snps$MAF > 0.05 &
+       abs(info.controls$z.HWE < 3.3)    
+mask.snps <- use & !is.na(use)
+
+geno.qc.snps <- geno[ , mask.snps]
+geno.qc.snps
+
+annotation <- annotation[mask.snps, ]
+
+# Number of SNPs removed for bad call rate
+sum(info.snps$Call.rate < 0.95)
+
+# Number of SNPs removed for low MAF
+sum(info.snps$MAF < 0.05, na.rm=TRUE)
+
+# Number of SNPs that do not pass HWE test
+sum(abs(info.controls$z.HWE > 3.3), na.rm=TRUE) 
+
+# The total number of SNPs do not pass QC
+sum(!mask.snps)
+
+```
+
+
+```{r}
+# Quality control of individuals
+    # The identification of individuals with discordant reported and genomic sex,
+    # 
+    # the identification of individuals with outlying missing genotype or heterozygosity rate,
+    # 
+    # the identification of duplicated or related individuals, and
+    # 
+    # the identification of individuals of divergent ancestry from the sample.
+
+info.indv <- row.summary(geno.qc.snps)
+head(info.indv)
+
+```
+
+```{r}
+#--- Sex discrepancies ---
+geno.X <- geno.qc.snps[,annotation$chromosome=="23" & !is.na(annotation$chromosome)]
+info.X <- row.summary(geno.X)
+# NOTE: Your original code had feno$gender, but the column is REPORTED_SEX
+sex.discrep <- (feno$REPORTED_SEX=="Male" & info.X$Heterozygosity > 0.05) | (feno$REPORTED_SEX=="Female" & info.X$Heterozygosity < 0.25)   
+# Visually check
+# cc <- ifelse(feno$REPORTED_SEX=="Male", "red", "blue")
+# plot(info.X$Heterozygosity, col=cc)
+
+```
+
+
+```{r}
+#--- Heterozygosity ---
+MAF <- col.summary(geno.qc.snps)$MAF
+callmatrix <- !is.na(geno.qc.snps)
+hetExp <- callmatrix %*% (2*MAF*(1-MAF))
+hetObs <- with(info.indv, Heterozygosity*(ncol(geno.qc.snps))*Call.rate)
+info.indv$hetF <- 1-(hetObs/hetExp)
+# datatable(info.indv)
+```
+
+
+```{r}
+# IBD
+
+# Transform PLINK data into GDS format
+snpgdsBED2GDS("ADNI_cluster_01_forward_757LONI.bed", "ADNI_cluster_01_forward_757LONI.fam", "ADNI_cluster_01_forward_757LONI.bim", 
+              out="GDS")
+
+genofile <- snpgdsOpen("GDS")
+
+#Prune SNPs for IBD analysis
+set.seed(12345678)
+snps.qc <- colnames(geno.qc.snps)
+snp.prune <- snpgdsLDpruning(genofile, ld.threshold = 0.2,
+                             snp.id = snps.qc)
+
+snps.ibd <- unlist(snp.prune, use.names=FALSE)
+head(snps.ibd)
+
+# IBD analysis -- Identity By Descent
+ibd <- snpgdsIBDMoM(genofile, kinship=TRUE,
+                    snp.id = snps.ibd,
+                    num.thread = 2)
+
+ibd.kin <- snpgdsIBDSelection(ibd) 
+head(ibd.kin)
+
+# Remove related individuals
+ibd.kin.thres <- subset(ibd.kin, kinship > 0.1)
+head(ibd.kin.thres)
+
+## qc_related 
+ids.rel <-  SNPassoc:::related(ibd.kin.thres) 
+ids.rel
+
+## qc_indiv 
+use <- info.indv$Call.rate > 0.85 &
+  abs(info.indv$hetF) < 0.30 &     # or info.inv$Heterozygosity < 0.32
+  !sex.discrep &
+  !rownames(info.indv)%in%ids.rel
+mask.indiv <- use & !is.na(use)
+
+summary(info.indv$Call.rate > 0.9)
+summary(abs(info.indv$hetF) < 0.3)
+summary(!sex.discrep)
+summary(!rownames(info.indv) %in% ids.rel)
+
+ 
+# > summary(!rownames(info.indv) %in% ids.rel)
+#    Mode   FALSE    TRUE 
+# logical       3     754 
+
+# See the actual range of call rates for your individuals
+summary(info.indv$Call.rate) 
+
+# check if geno-qc.snps and mask.indiv have the same individuals
+identical(rownames(geno.qc.snps), rownames(mask.indiv))
+# returns false!
+
+# This is the crucial filtering step for your genotype data.
+# It ensures geno.qc has the same individuals as feno.qc.
+geno.qc <- geno.qc.snps[mask.indiv, ]
+feno.qc <- feno[mask.indiv, ]
+
+identical(rownames(feno.qc), rownames(geno.qc))
+
+dim(feno)
+dim(feno.qc)
+dim(geno)
+dim(geno.qc)
+```
+
+```{r}
+# DISEASE_STATUS as factor with 3 levels
+feno$DISEASE_STATUS <- factor(feno$DISEASE_STATUS, 
+                                 levels=c("CN", "LMCI", "AD"))
+
+# Binary Encoding (Case-Control)
+feno$casecontrol <- ifelse(feno$DISEASE_STATUS == "AD", 1, 
+                             ifelse(feno$DISEASE_STATUS == "CN" | feno$DISEASE_STATUS == "LMCI", 0, NA))
+
+
+# Association analysis 
+res <- snp.rhs.tests(casecontrol ~ AGE + REPORTED_SEX + YEARS_EDUCATION + APOE4 + PC1 + PC2, data=feno, snp.data=geno.qc,
+                     family="binomial")
+
+# list of top 5 SNPs
+res[1:5,]
+
+```
+
+```{r}
+# Calculate ‘lambda’ and create a Q-Q plot to assess population stratification
+chi2 <- chi.squared(res) 
+qq.chisq(chi2)
+
+```
+
+• Create a Manhattan plot and highlight those SNP that are statistically
+significant after Bonferroni correction.
+
+```{r}
+# create a manhattan plot
+pvals <- data.frame(SNP=annotation$snp.name, 
+                    CHR=annotation$chromosome,
+                    BP=annotation$position,
+                    P=p.value(res))
+# missing data is not allowed
+pvals <- subset(pvals, !is.na(CHR) & !is.na(P)) 
+plt <- manhattanPlot(pvals, color=c("gray90", "gray40"))
+plt
+
+# error:
+# Error in base::nchar(wide_chars$test, type = "width") : 
+#   lazy-load database '/Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/library/cli/R/sysdata.rdb' is corrupt
+
+```
+
+• Create a table including the SNPs with a p-value \< 10-8, its
+chromosome, genomic position, minor allele, minor allele frequency, the
+annotated gene and the OR under dominant, recessive and additive model.
+(HINT: use odds function in SNPassoc package). NOTE: If there are no
+SNPs that pass this significant level use another threshold.
+
+```{r}
+# Extract p-values from res
+p_values <- 1 - pchisq(res@chisq, df = res@df)  # Compute p-values
+snps <- res@snp.names  # Extract SNP names 
+
+# create dataframe
+gwas_results <- data.frame(
+  SNP = snps,
+  p_value = p_values
+)
+
+# Filter for significant SNPs (p < 1e-8) -- No SNPs passed this threshold
+significant_snps <- subset(gwas_results, p_value < 1e-8)
+
+# Filter for significant SNPs (p < 1e-5) 
+significant_snps <- subset(gwas_results, p_value < 1e-5)
+
+# Print first few rows
+#head(significant_snps)
+
+# Add chromosome, position, allel.1, allel.2 columns from annotation to significant_snps, only selected columns.
+significant_snps <- cbind(significant_snps, annotation[match(significant_snps$SNP, annotation$snp.name), c("chromosome", "position", "allele.1", "allele.2")])
+
+# datatable, no row names
+datatable(significant_snps, rownames = FALSE)
+```
+
+• Create a genetic score by combining the SNPs you think are more
+appropiated and assess its perfor- mance in an association model
+
+```{r}
+#--- Create a genetic score and assess its performance ---
+
+# 1. Define your top SNPs found from the association analysis
+# These are the 5 SNPs you identified in your report 
+top_snps <- c("rs10955311", "rs17793351", "rs11253696", "rs11857713", "rs4778636")
+
+# 2. Convert the genotype data for these SNPs to a numeric matrix
+# The 'as' function is perfect for converting a SnpMatrix object
+snp_matrix_numeric <- as(geno.qc[, top_snps], "numeric")
+
+# 3. Calculate the additive genetic score by summing the allele counts for each person
+# rowSums sums across the columns (the SNPs) for each row (individual)
+# na.rm = TRUE handles any missing genotypes gracefully
+feno.qc$casecontrol <- ifelse(feno.qc$DISEASE_STATUS == "AD", 1, 0)
+feno.qc$genetic_score <- rowSums(snp_matrix_numeric, na.rm = TRUE)
+
+# 4. Build the final logistic regression model to test the score's association with disease status
+# Note: Ensure the `casecontrol` variable is present in feno.qc from your earlier binary encoding step.
+# feno.qc$casecontrol <- ifelse(feno.qc$DISEASE_STATUS == "AD", 1, 0)
+# This model includes the new score and all the required covariates 
+score_model <- glm(casecontrol ~ genetic_score + AGE + REPORTED_SEX + YEARS_EDUCATION + APOE4 + PC1 + PC2, 
+                   data = feno.qc, 
+                   family = "binomial")
+
+# 5. Display the results
+# The summary will show the Odds Ratio (after exponentiating the coefficient) and p-value for the genetic_score
+summary(score_model)
+# To get Odds Ratios and Confidence Intervals
+# exp(coef(score_model))
+# exp(confint(score_model))
+```

@@ -1,0 +1,206 @@
+---
+title: "Exercise 2 ProteomicsTasks"
+author: "Richard Shipman"
+date: "2025-04-11"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Library
+
+```{r}
+library(tidyverse)
+library(DT)
+```
+
+# Exercise 2 - Proteomics Tasks
+
+Your PI now wants to analyze protein expression changes between Control and Treatment. Your job is to identify key changes and ensure the data is biologically meaningful.
+
+# Load Data
+
+```{r}
+# load id data
+id_data <- read.csv("exercise-2/Peptide_Identification.csv")
+
+# Load quant data
+quant_data <- read.csv("exercise-2/Protein_Quantification.csv")
+```
+
+```{r}
+# datatable of ids
+datatable(id_data, options = list(pageLength = 6))
+```
+
+# Peptide Identification Validation
+
+Your PI wants you to verify the reliability of the peptide identifications before using them for quantification.
+
+# Are There False Positives in the Peptide Data?
+
+Find two peptides that might be false positives by looking for:
+
+Low score (<30)
+
+PSM count = 1
+
+Unusual modifications
+
+```{r}
+# Find low score peptides
+low_score_peptides <- id_data %>%
+  # filter by score <30
+  filter(Score < 30) %>%
+  # filter by PSM count = 1
+  filter(PSM_Count == 1) %>%
+  # filter by mods not equal to None
+  filter(Modifications != "None") %>%
+  select(Peptide_Sequence, Score, PSM_Count, Modifications)
+
+# datatabkele of low score peptides
+datatable(low_score_peptides, options = list(pageLength = 10))
+
+```
+
+There were 6 identified peptides that matched the filter criteria.
+
+Peptide1: FPCNGTPQSVCKYPA
+
+- This peptide (FPCNGTPQSVCKYPA) might be a false positive between it first met the criteria of low score (<30) and PSM count = 1, while also having a PTM that is recommended to avoid, Phosphorylation (S/T/Y).
+
+Peptide2: HFPAGTEEHAMS
+
+- This peptide (HFPAGTEEHAMS) might be a false positive between it first met the criteria of low score (<30) and PSM count = 1, while also having a PTM that is recommended to avoid, Deamidation (N/Q).
+
+How would you validate these?
+
+- These peptides could be validated by first checking the MS2 level mass spectra and determine if the search engine correctly identified these peptide species. This can be done by checking the fragments produced and determining if there was something that may have happened during sample prep that may have caused errors to show up in the ms data. Spectra prediction tools could be used as well to see how well they align with one another.
+
+2. Ambiguous Protein Assignments: How Reliable Are They?
+Find three peptides that are assigned to multiple proteins. Consider:
+
+```{r}
+# Find three peptides that are assigned to multiple proteins.
+
+# count proteins in Protein_Accession by spliting cell by ; and could entries
+id_data$Protein_Count <- str_count(id_data$Protein_Accession, ";") + 1
+
+# filter by Protein_Count > 1
+ambiguous_peptides <- id_data %>%
+  filter(Protein_Count > 1) %>%
+  select(Peptide_Sequence, Protein_Accession, Protein_Count)
+
+```
+
+There are over 300 peptides that are assigned to multiple proteins. Here are three examples:
+
+Peptide LLHPMRFEDEP assigned to proteins: P58040;P37982;P99217.
+
+Peptide2 PMKMQKRS assigned proteins: P67662;P39294.
+
+Peptide3 HCRFLVGAGG assigned proteins: P46780;P57565;P23176.
+
+Discussion:
+
+How do search engines handle this ambiguity?
+
+Since there can be the same protein domain repeated in difference proteins, it makes sense that their would also be repeated peptide sequences across proteins. This is a common issue in proteomics and can lead to ambiguous protein assignments. Search engines typically assign peptides to the protein with the highest score, but this can lead to false positives if the peptide is actually shared between multiple proteins. So peptides which share the same protein through sequence are grouped together and treated as one protein group. This is done to avoid overestimating the number of unique proteins in a sample.
+
+Should we report these peptides as belonging to both proteins, only one, or remove them?
+
+In the end, its best to report these proteins as groups and not as individual proteins. This is because the peptides are shared between the proteins and it would be misleading to report them as unique to one protein. However, it is also important to note that this can lead to underestimating the number of unique proteins in a sample. The only time this does not need to be done is if the sample you are working with is of a known protein or peptide sequence. In this case, it would be best to report the peptides as unique to the protein they are assigned to based on your experimental conditions.
+
+# Protein Quantification and Biological Interpretation
+
+Your PI now wants to analyze protein expression changes between Control and Treatment. Your job is to identify key changes and ensure the data is biologically meaningful.
+
+# Plot data
+
+Plot log2 fold change (X-axis) vs. -log10(p-value) (Y-axis). Highlight overexpressed and underexpressed proteins using the following criteria:
+
+## Overexpressed: log2 fold change > log2(1.5) and p-value < 0.05
+
+```{r}
+# print column names of quant_data
+colnames(quant_data)
+```
+
+```{r}
+# datatable of quant data
+datatable(quant_data, options = list(pageLength = 10))
+```
+
+
+```{r}
+# 1. Identifying Differentially Expressed Proteins: Create a Volcano Plot
+# Plot Overexpressed: log2 fold change > log2(1.5) and p-value < 0.05 with protein accession label
+p1 <- quant_data %>%
+  # filter by log2 fold change > log2(1.5) and p-value < 0.05
+  filter(Log2_Fold_Change > log2(1.5) & p_value < 0.05) %>%
+  # plot log2 fold change vs -log10(p-value)
+  ggplot(aes(x = Log2_Fold_Change, y = p_value, label = Protein_Accession)) +
+  geom_point() +
+  geom_text(vjust = -0.5, size = 2) + 
+  labs(title = "Volcano Plot: Overexpressed Proteins", x = "Log2 Fold Change", y = "P-value") +
+  theme_minimal()
+
+p1
+```
+
+## Underexpressed: log2 fold change < log2(1/1.5) and p-value < 0.05
+
+```{r}
+# Check filtered data to determine where missing data is going?
+p2 <- quant_data %>%
+  # filter by log2 fold change < log2(1/1.5) and p-value < 0.05
+  filter(Log2_Fold_Change < log2(1/1.5))
+
+# Data table
+datatable(p2, options = list(pageLength = 10))
+```
+
+
+```{r}
+# Plot Underexpressed: log2 fold change < log2(1/1.5) and p-value < 0.05 with protein accession label
+p2 <- quant_data %>%
+  # filter by log2 fold change < log2(1/1.5) and p-value < 0.05
+  filter(Log2_Fold_Change < log2(1/1.5) & p_value < 0.05) %>%
+  # plot log2 fold change vs -log10(p-value)
+  ggplot(aes(x = Log2_Fold_Change, y = p_value, label = Protein_Accession)) +
+  geom_point() +
+  geom_text(vjust = -0.5, size = 2) + 
+  labs(title = "Volcano Plot: Underexpressed Proteins", x = "Log2 Fold Change", y = "P-value") +
+  theme_minimal()
+
+p2
+```
+
+No proteins met the criteria for underexpressed proteins. Check data table for results, p_values greater than 0.05 for each of the underexpressed proteins. log2(1/1.5) = -0.5849625. With the empty datatable above, it can be seen that there are no proteins that are underexpressed in the treatment group compared to the control group. This may have something to do with how the quant data was processed and generated with MaxQuant.
+
+Discussion:
+
+What do you observe in the volcano plot?
+
+The volcano plot shows that there are a number of proteins that are overexpressed in the treatment group compared to the control group. The majority of the proteins are clustered around the center of the plot, indicating that they are significantly differentially expressed with a p_value close to 0. However, there are no proteins that are significantly overexpressed with high log2 fold changes and low p-values, > 0.05. This suggests that these proteins may be important for understanding the biological processes that are being studied.
+
+Are there outliers that might be biologically relevant or artifacts?
+
+There are a few outliers which appear towards the top of the volcano plot. These proteins have high log2 fold changes and low p-values, indicating that they are significantly differentially expressed. There may not be enough data points to properly capture the quantitive changes in protein expression levels. This could be due to the sample size or the experimental conditions used. It is important to note that these outliers may be biologically relevant and could provide important information about the biological processes being studied. However, it is also possible that they are artifacts of the data processing and should be interpreted with caution.
+
+# Filtering
+
+Your PI asks: "We need a high-confidence protein list. What filtering criteria should we apply?"
+
+Based on the data provided for this study, it would be best to stick to the classical rules of peptide/protein selection for filtering criteria. This would include selecting for peptides that fall within the recomended length of 8-25 residues, are tryptic peptides with a C-terminal R or K, and avoid unpredicted modifications such as oxidation of Met and Trp, deamidation of Gln and Asn, and possible/known PTM of S, T, and Y. It is also important to avoid possible missed cleavage sites such as KK, RR, and KR. Again, traditional, a 1% FDR filter criteria would work here as well. For higher confidence in data, a minimum of 2 PSM could be used to improve validity of the data used. This will help to ensure that the peptides selected are stable and have a high likelihood of being correctly identified. Additional, peptide chemical properties could be calculated and used to filter the data. This would include properties such as hydrophobicity, charge, and isoelectric point (pI). This would allow for a better understanding of which peptides would appear in the sample based on the sample prep methods employed. 
+
+What might we lose by filtering too aggressively?
+
+What is lost by filtering too aggressively is the possibility of losing important biological information such as possible functions that are altered by PTMs - phosphorylation and so on. This could include losing peptides that are important for understanding the biological processes that are being studied. Additionally, filtering too aggressively could lead to a loss of sensitivity in the data, which could result in missing important changes in protein expression levels. This could lead to false negatives and a lack of understanding of the biological processes that are being studied. This is why a balance is needed when filtering data. It is important to ensure that the data is reliable and meaningful, while also ensuring that important biological information is not lost.
+
+What might we keep if we are too lenient?
+
+If the filtering criteria are too lenient, it could lead to the inclusion of false positives and unreliable data. This could result in misleading conclusions about the biological processes being studied. Additionally, it could lead to a lack of reproducibility in the data, which could make it difficult to validate the results. This is why it is important to use a balance of filtering criteria that ensures that the data is reliable and meaningful, while also ensuring that important biological information is not lost.
+

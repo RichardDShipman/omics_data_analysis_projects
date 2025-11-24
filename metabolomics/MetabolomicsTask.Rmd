@@ -1,0 +1,702 @@
+---
+title: "MetabolomicsTask"
+author: "Richard Shipman"
+date: "2025-03-21"
+output: html_document
+---
+
+# Main Text
+
+This metabomics task is based on the original work by Pristner M, et al., which was recently published in Cell Reports Medicine. Pristner et al. (2024).
+
+In a study of 60 extremely premature infants at the Medical University of Vienna between September 2017 to June 2019, neurophysiological development was closely monitored during hospitalization. Brain damage/injuries were identified using a combination of ultrasound imaging at various time points and magnetic resonance imaging (MRI) at term-equivalent age. Out of the 60 infants, 53 survived. Of the remaining 38 infants, 38 exhibited age-adequate MRIs or only mild brain injuries, while 15 infants were diagnosed with severe pathological brain injuries. Infants with age-adequate or only mild brain injuries were assigned to the control group (CTR), while the pathological group (PAT) consisted of infants with severe pathological brain injuries.  During hospitalization, fecal samples were collected whenever possible, and blood was drawn at multiple time points, with a particular focus on day 3, day 7, day 28, correction week 32, and term-equivalent age. These samples were subsequently processed in conventional targeted and untargeted metabolomics studies to generate the data utilized in this analysis using both targeted and untargeted LC-MS methods.
+
+Both targeted and untargetted metabolomics approaches were used to analyze the fecal samples. The untargeted approach was used to identify and quantify a broad range of metabolites, while the targeted approach was used to investigate bile acids and their conjugates. 
+
+For untargeted analysis, a hydrophilic interaction liquid chromatography (HILIC) column was used along with a reverse-phase (RP) column to broaden to metabolite coverage range. The HILIC column was a SeQuant ZIC-pHILIC column (5 mm, 150 3 2.1 mm), while the RP column was a Waters Acquity HSS T3 column (1.8 mm, 100 3 2.1 mm). 
+
+For the untargeted metabolomics experiment, a Vanquish UHPLC system coupled to a QExactive HF quadrupole-Orbitrap (Thermo) mass spectrometer via an ESI interface was used. For the targeted LC-MS/MS analysis of bile acids and their conjugates, a Dionex Ultimate 3000 UHPLC (Thermo) system coupled to a TSQ Vantage triple quadrupole mass spectrometer (Thermo) via an ESI interface was used. This was done to increase the coverage of metabolites and to allow for the detection of a wide range of metabolites with varying polarities. Targeted metabolomics allows for a more reliable quantification of a specific set of metabolites, while untargeted metabolomics allows for the identification and quantification of a broad range of metabolites with less precision during label free quantification.
+
+The selected ionization and ionization modes were electrospray ionization (ESI) in both positive and negative modes. This allows for the detection of a wide range of metabolites with varying polarities. In this data analysis however, we are only focused on the negative ionization mode.
+
+The data was loaded from the mzML files using the Spectra package from the Negative_MS1 folder. The metadata was read from the s_MTBLS7560.txt file(downloaded from the data repository), and the metadata was filtered to only include fecal samples. The metadata was then filtered by fecal samples, and the row ID was set to the Sample.Name in the metadata. A pheno data frame was created with the row names as the Sample.Name and the class column as Factor.Value.Cohort. + Factor.Value.Timepoint. The filtered mzML files were then loaded using the Spectra package with the filtered metadata. The group and class variables were added to the sample data of the raw data object. (This was my attempt to attach the metadata file from the website to the mzML files provided, been having an issue accessing the data later on in the analysis. Work in progress.)
+
+For the control fecal samples, the number of replicates at each timepoint were 13 samples collected on day 3, 4 samples collected on day 7, and 31 samples collected on day 28. For the pathological fecal samples, there were 8 samples collected on day 3, 8 samples collected on day 7, and 11 samples collected on day 28. This was calculated using a summary table, grouping by Factor.Value.Cohort and Factor.Value.Timepoint and counting the number of samples in each group. A total of 75 samples were used in this data analysis.
+
+The chromatographic run spanned from 0 to 15.02 as seen in the maximum and minimum retention times recorded for the 75 samples used in this study.
+
+The plotted TIC (total ion chromatogram) for the 75 samples. The TICs are color-coded according to the different fecal collection time points. (Note, I tried to get the code sorted for this, I am having issues attaching the metadata file to the large mass spec experiment obj. Ive been messing with attaching the metadata after filtering for feces in the file names and setting that as the row name when applying it with the annotation data.) The TICs are plotted on the x-axis, while the intensity is plotted on the y-axis. The TICs are color-coded according to the different fecal collection time points stored in the sampleData class and group variables. (I couldnt quite get this to work with the way I loaded the metadata, working on this.)
+
+The monoisotopic mass of tryptophan ("C11H10N2O") was calculated to be 186. The m/z for the [M+H]+ ion of tryptophan is 187.08658894. The extracted ion chromatogram (EIC) for tryptophan was plotted (Again I am having issues with applying metadata to seperate the samples across to cohort and timepoint), and the sample with the highest intensity was identified as being X. The EIC was plotted on the x-axis, while the intensity was plotted on the y-axis. The EIC was created by filtering the raw data by retention time (180 to 220 rt) and m/z range plus or minus 10 ppm (to be able to grab the signal given some expected noise in the experimental observation) and then plotting the chromatogram. The sample with the highest intensity was identified by finding the spectra with the greatest intensity for tryptophan.
+
+The MS/MS data was loaded from the NEG_MS2 directory following a .mzXML file format. Methods from the Spectra tutorial were followed to process the data. The data was imported using the Spectra package from the MsBackendMzR source. The data was then filtered to only include MS2 spectra matching the m/z of tryptophan with 100 ppm. I had to incrementally increase the ppm value to 75 ppm before filtering spectrums with this function. This resulted in three spectrum that I used to compared against public libraries. The MS2 spectra were processed for noise and scaled to relative intensity values. The library CompoundDB (dataset: AH107048) was used to compare the MS/MS spectra of tryptophan to those tabulated on MassBank public data repositories The similarity scores between the MS/MS spectra of tryptophan and those tabulated on public libraries were calculated using the compareSpectra function. The similarity scores were then plotted using a heatmap which demostrated two of the filtered spectrum having high similarity. The similarity scores ranged from 0 to 1, with 0 indicating no similarity and 1 indicating perfect similarity. The best match was selected for the tryptophan MS/MS spectra and the matching spectra were plotted. 
+
+The compound that best related to these spectra extracted for tryptophan have returned a result of compound name Deoxyvasicinone. This is a compound that is not related to tryptophan as a molecule structure but does share the same mass and chemical formula This misidentification can be seen as a common issue in untargeted metabolomics analysis as many compounds share the same mass/formula and can be misidentified due to the differences in their structural fragmentation patterns. This is likely an error in my analysis method as the other compounds were correctly identified below.
+
+The same method was used to compare the MS/MS spectra of uracil and aspartic acid to those tabulated on public libraries. 
+
+When comparing the MS/MS spectra of uracil to those tabulated on public libraries, the signal for uracil matched with the public spectra for uracil. The best match was selected for the uracil MS/MS spectra and the matching spectra were plotted against one another. This is a compound identified as uracil as the molecule structure which shares the same mass and chemical formula.
+
+When comparing the MS/MS spectra of aspartic acid to those tabulated on public libraries, the signal for aspartic acid matched with the public spectra for L-aspartic acid. The best match was selected for the aspartic acid MS/MS spectra and the matching spectra were plotted against one another. This is a compound identified as aspartic acid as the molecule structure which shares the same mass and chemical formula, however, I am not sure that the D or L form could be determined by the specta.
+
+For xcms workflow, the downloaded, preconverted mzML files were downloaded from the provided data source. To replicate the papers xcms methods, a standard xcms workflow was carried out. First chromatographic peak detection was performed with the centWave algorithm. This algorithm detects peaks in the chromatograms based on the intensity and shape of the peaks. The parameters used for peak detection were ppm = 5, peakwidth = 5/15, snthresh = 10, and prefilter = 3/5000. 
+
+This was followed by retention time alignment using the obiwarp algorithm. This algorithm aligns the retention times of the peaks across samples to correct for any shifts in retention time. The parameters used for retention time alignment were binSize = 0.6.
+
+Peaking group was then carried out for correspondences analysis, grouping like peaks together. The parameters used for peak grouping were bw = 1, minFraction = 0.4, and minSamples = 5. This was done to group peaks that correspond to the same feature across samples.
+
+To deal with missing values, features missing more than 20% values were removed from the data set in the study. This was done to ensure that only features with sufficient data were retained for further analysis. Other missing values were computed by filling in the missing values with half the minimum value.
+
+The number of peaks detected on average per sample was 3193.573. The number of features detected was 7693 in total across all samples. This was calculated by counting the number of peaks detected in each sample and then averaging the number of peaks detected across all samples. The number of features detected was calculated by counting the number of features detected in each sample and then summing the number of features detected across all samples after xcms analysis.
+
+To recreate the analysis performed by the authors, a bar plot of the sample distribution was created to visualize the distribution of samples across the different days of collection. 
+
+A heatmap of the feature matrix was also created to visualize the patterns of metabolite abundance across the samples. The heatmap shows the relative abundance of metabolites in each sample, with rows representing features and columns representing samples.
+
+A PCA plot was created to visualize the distribution of samples in the feature space (I tried to figure out how to connect the feature info to the fmat data but was having issues determine which of the features would be tryptophan based on the mass). The plot shows the distribution of samples in the feature space and the relationships between samples based on their metabolite profiles. 
+
+I think the authors used protonated and deprotonated adducts because these are the most commonly observed ionization states in mass spectrometry, thus covering most of the analytes in the samples. They typically provide sufficient information for initial metabolomics analyses and are often the most abundant, making data interpretation straightforward. However, for a more comprehensive characterization, I would suggest using additional adducts such as sodium (M+Na⁺), potassium (M+K⁺), and ammonium (M+NH₄⁺). These alternative adducts can enhance metabolite identification, particularly in untargeted metabolomics, by improving ionization efficiency and expanding the detectable chemical space. Different adducts form complexes with analytes in distinct ways, potentially leading to improved signal intensity for certain metabolites. This broader approach would allow for the detection of a wider range of metabolites and improve both identification and quantification, especially for compounds that do not ionize efficiently as protonated or deprotonated species. This should provide a more comprehensive view of the metabolome and enhance the identification of metabolites in complex biological samples.
+
+# Appendix (code+questions+answers)
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Libraries
+```{r echo = FALSE}
+library(Spectra)
+library(xcms)
+library(MsExperiment)
+library(MetaboCoreUtils)
+library(pheatmap)
+library(tidyverse)
+library(RColorBrewer)
+library(tidyverse)
+library(Biobase)
+library(ggplot2)
+library(dplyr)
+library(DT)
+library(CompoundDb)
+```
+
+```{r}
+library(AnnotationHub)
+ah <- AnnotationHub()
+query(ah, "MassBank")
+```
+
+```{r}
+#BiocManager::install("CompoundDb")
+mb <- ah[["AH107048"]]
+mbank <- Spectra(mb)
+```
+
+# Graded activity data accession
+
+Experimental design and methods details together with corresponding open mzXML formats can be accessed from the Metabolights repository with accession number MTBLS7560. All public MetaboLights experiments can be downloaded from the public FTP site. Server : ftp.ebi.ac.uk ; directory path : /pub/databases/metabolights/studies/public/ (An FTP client software such Filezilla is recommended to access and download experimental data).
+
+Only fecal samples measured in HILIC negative ionization mode are going to be used for the computational part of this graded activity. A previous pre-processing step have been perfomed to match author's work from files they upload in Metabolights. Thus, for each experimental condition, original .mzXML files available from Metabolights have been separated into two mzML files according to polarity using MS-Convert in Proteo Wizard(3.0.18). Please follow this link to access these preprocessed files:
+
+# Biological bakground
+
+This metabomics evulatuion task is based upon the original work by Pristner M, et al. which has been recently published in Cell Reports Medicine Pristner et al. (2024).
+
+The authors in this study investigated the longitudinal fecal and plasma metabolome of 51 extremely premature infants using a LC-(HR)MS-based untargeted metabolomics among others. They sought shedding light on the mechanism underlying the association between gut microbiome and pathological neurophysiological development in those premature babies suffering from brain injury. By better understanding these metabolic systems, they aimed to identify potential biomarkers for early diagnosis and treatment of brain injury in premature infants. These biomarkers could serve as functional targets for intervention and prevention or reduction of brain injury in premature infants.
+
+# Graded questions and scoring
+
+Exercise 1 (2 points)
+
+1.1 Summarise in your own words the biological background as per described in Pristner M, et al. (0.5 points)
+        
+In a study of 60 extremely premature infants at the Medical Univeristy of Vienna between September 2017 to June 2019, neurophysiological development was closely monitored during hospitalization. Brain damage/injuries were identified using a combination of ultrasound imaging at various time points and magnetic resonance imaging (MRI) at term-equivalent age. Out of the 60 infants, 53 survived. Of the remaining 38 infants, 38 exhibited age-adequate MRIs or only mild brain injuries, while 15 infants were diagnosed with severe pathological brain injuries. Infants with age-adequate or only mild brain injuries were assigned to the control group (CTR), while the pathological group (PAT) consisted of infants with severe pathological brain injuries.  During hospitalization, fecal samples were collected whenever possible, and blood was drawn at multiple time points, with a particular focus on day 3, day 7, day 28, correction week 32, and term-equivalent age. These samples were subsequently processed in conventional targeted and untargeted metabolomics studies to generate the data utilized in this analysis using both targeted and untargeted LC-MS methods.
+
+1.2 What type of metabolomic approaches were used to analyse the fecal samples? Were they untargeted or a targeted? (0.5 points)
+
+Both targeted and untargeted metabolomics approaches were used to analyze the fecal samples. The untargeted approach was used to identify and quantify a broad range of metabolites, while the targeted approach was used to investigate bile acids and their conjugates. 
+        
+1.3 For the untargeted analysis, what type of chromatography was used? Was it normal and/or reverse phase? (0.5 points)
+
+For untargeted analysis, a hydrophilic interaction liquid chromatography (HILIC) column was used along with a reverse-phase (RP) column to broaden to metabolite coverage range. The HILIC column was a SeQuant ZIC-pHILIC column (5 mm, 150 3 2.1 mm), while the RP column was a Waters Acquity HSS T3 column (1.8 mm, 100 3 2.1 mm). 
+
+1.4 What type of MS-instrument was used in either case? (0.25 points)
+
+For the untargeted metabolomics experiment, a Vanquish UHPLC system coupled to a QExactive HF quadrupole-Orbitrap (Thermo) mass spectrometer via an ESI interface was used. For the targeted LC-MS/MS analysis of bile acids and their conjugates, a Dionex Ultimate 3000 UHPLC (Thermo) system coupled to a TSQ Vantage triple quadrupole mass spectrometer (Thermo) via an ESI interface was used. This was done to increase the coverage of metabolites and to allow for the detection of a wide range of metabolites with varying polarities. Targeted metabolomics allows for a more reliable quantification of a specific set of metabolites, while untargeted metabolomics allows for the identification and quantification of a broad range of metabolites with less precision during label free quantification.
+
+1.5 What type of ionization and ionization modes were used? (0.25 points)
+
+The selected ionization and ionization modes were electrospray ionization (ESI) in both positive and negative modes. This allows for the detection of a wide range of metabolites with varying polarities. In this data analysis however, we are only focused on the negative ionization mode.
+
+Exercise 2 (4 points) Read raw ".mzML" MS1 files from HILIC negative ionization mode and answer the following questions.
+
+import of the mzML files
+
+```{r}
+# Define the directory containing mzML files
+mzml_dir <- "Negative_MS1/"
+
+# List all mzML files in the directory
+mzML.files <- list.files(path = mzml_dir, 
+                         pattern = "*.mzML", 
+                         recursive=T, 
+                         full.names = T)
+
+# Filter files to only include those with "_ID_"
+mzML.files <- grep("_ID_", mzML.files, value = TRUE)
+
+# Load metadata
+metadata <- read.table("s_MTBLS7560.txt", sep = "\t", header = TRUE, , fill = TRUE)
+
+# Filter metadata by where Sample.Name contains "feces_ID_"
+metadata <- metadata[grepl("feces_ID_", metadata$Sample.Name), ]
+
+#' Define a data.frame with additional information on these files.
+#pheno <- xcms::phenoDataFromPaths(mzML.files)
+
+
+# Filter metadata by fecal samples (where Sample.Name contains "feces_ID_")
+metadata <- metadata[grepl("feces_ID_", metadata$Sample.Name), ]
+
+# set row id to the Sample.Name in metadata
+rownames(metadata) <- metadata$Sample.Name
+
+# create a pheno data with rownames as the Sample.Name and class column with Factor.Value.Cohort. + Factor.Value.Timepoint. as class
+pheno <- data.frame(class = paste(metadata$Factor.Value.Cohort., metadata$Factor.Value.Timepoint.))
+
+# Load the filtered mzML files using Spectra with filered metadata
+raw_data <- MsExperiment::readMsExperiment(mzML.files, 
+                                      pdata = new("NAnnotatedDataFrame", pheno),
+                                      mode = "onDisk")
+
+# Apply class and group labels to the sample data
+sampleData(raw_data)$group <- metadata$Factor.Value.Cohort.
+sampleData(raw_data)$class <- paste(metadata$Factor.Value.Cohort., metadata$Factor.Value.Timepoint.)
+
+# Check the number of spectra loaded
+#length(raw_data)
+
+```
+
+The data was loaded from the mzML files using the Spectra package from the Negative_MS1 folder. The metadata was read from the s_MTBLS7560.txt file(downloaded from the data repository), and the metadata was filtered to only include fecal samples. The metadata was then filtered by fecal samples, and the row ID was set to the Sample.Name in the metadata. A pheno data frame was created with the row names as the Sample.Name and the class column as Factor.Value.Cohort. + Factor.Value.Timepoint. The filtered mzML files were then loaded using the Spectra package with the filtered metadata. The group and class variables were added to the sample data of the raw data object. (This was my attempt to attach the metadata file from the website to the mzML files provided, been having an issue accessing the data later on in the analysis. Work in progress.)
+
+2.1 How many replicates were measured for each time point? (Refer to s_MTBLS7560.txt in Metabolights for the experimental design) (0.5 points)
+
+```{r}
+# Create summary table of metadata to count occurrences of each combination of Factor.Value.Cohort. and Factor.Value.Timepoint.
+summary_table <- metadata %>%
+  group_by(Factor.Value.Cohort., Factor.Value.Timepoint.) %>%
+  summarise(count = n(), .groups = "drop")  # Count occurrences
+
+# Print table
+print(summary_table)
+```
+
+For the control fecal samples, the number of replicates at each timepoint were 13 samples collected on day 3, 4 samples collected on day 7, and 31 samples collected on day 28. For the pathological fecal samples, there were 8 samples collected on day 3, 8 samples collected on day 7, and 11 samples collected on day 28. This was calculated using a summary table, grouping by Factor.Value.Cohort and Factor.Value.Timepoint and counting the number of samples in each group. A total of 75 samples were used in this data analysis.
+
+2.2 How much did the entire chromatographic run span for each of them? (0.5 points)
+
+```{r}
+# Calculate the retention times of the raw data
+rt_values <- rtime(raw_data)
+rt_value_min <- min(rt_values)
+rt_value_max <- max(rt_values)
+
+# Print the retention times
+print(rt_value_min / 60)
+print(rt_value_max / 60)
+```
+
+The chromatographic run spanned from 0 to 15.02 as seen in the maximum and minimum retention times recorded for the 75 samples used in this study.
+
+2.3 Plot total ion chromatograms (TIC) for all samples and color-code them according to different fecal collection time points (0.5 points)
+
+```{r}
+# Get TICs
+TICs <- chromatogram(raw_data, aggregationFun = "sum") 
+# Plot them according to experimental groups
+group_colors <- brewer.pal(10, "Dark2")[1:length(sampleData(raw_data)$class)]
+names(group_colors) <- levels(sampleData(raw_data)$class)
+
+plot(TICs, 
+     main = "TIC of the 75 Fecal Sample Colored by Time Point of Collection",
+     #col = group_colors[sampleData(raw_data)$class] # not working
+     )
+```
+
+The plotted TIC (total ion chromatogram) for the 75 samples. The TICs are color-coded according to the different fecal collection time points. (Note, I tried to get the code sorted for this, I am having issues attaching the metadata file to the large mass spec experiment obj. Ive been messing with attaching the metadata after filtering for feces in the file names and setting that as the row name when applying it with the annotation data.) The TICs are plotted on the x-axis, while the intensity is plotted on the y-axis. The TICs are color-coded according to the different fecal collection time points stored in the sampleData class and group variables.
+
+2.4 Extract Tryptophan ion chromatogram ([M-H]-) (hint: retention time ~ 2.99 miutes). Which sample does apparently hold higher levels of Tryptophan?. Plot the extracted ion chromatogram for this sample. Can you confirm this peak being Tryptophan from MS1 data? (0.5 points)
+
+```{r}
+#' Calculate the (monoisotopic) mass of tryptophan
+mass_tryptophan <- calculateMass("C11H10N2O")
+mass_tryptophan
+
+#' Calculate the m/z for the [M-H]- ion of tryptophan
+tryptophan_mz <- mass2mz(mass_tryptophan, "[M-H]-")
+tryptophan_mz
+tryptophan_mz <- tryptophan_mz[1, 1]
+tryptophan_mz
+```
+
+```{r}
+#' Create an EIC for tryptophan
+a <- raw_data |>
+    filterRt(rt = c(150, 250)) |>
+    filterMzRange(mz = tryptophan_mz + c(-0.01, 0.010)) |>
+    chromatogram() |>
+    plot()
+
+# Find the spectra with the greatest intensity for tryptophan
+xdata <- raw_data |>
+    filterRt(rt = c(150, 250)) |>
+    filterMzRange(mz = tryptophan_mz + c(-0.01, 0.010)) 
+
+sampleData(xdata)
+spectra(xdata)
+```
+
+The monoisotopic mass of tryptophan ("C11H10N2O") was calculated to be 186.0793  The m/z for the [M+H]+ ion of tryptophan is 187.08658894. The extracted ion chromatogram (EIC) for tryptophan was plotted (Again I am having issues with applying metadata to seperate the samples across to cohort and timepoint), and the sample with the highest intensity was identified as being... Ive been messing around here and cant get the groups/class labels as colors. Not sure where to apply that. The EIC was plotted on the x-axis, while the intensity was plotted on the y-axis. The EIC was created by filtering the raw data by retention time (180 to 220 rt) and m/z range plus or minus 10 ppm (to be able to grab the signal given some expected noise in the experimental observation) and then plotting the chromatogram. The sample with the highest intensity was identified by finding the spectra with the greatest intensity for tryptophan.
+
+2.5 Read MS/MS spectrum for Tryptophan from samples in MS/MS (acquired in HILIC ESI(-), [M-H]- ) and compare to those MS/MS spectra tabulated on public libraries. Compute similarity scores and comment on it. Which level of ID would you be obtaining with these empirical data? Reason your responses. Do the same for uracil and aspartic acid. (2 points)
+
+```{r}
+# Data loading of mzXML files
+# define the directory containing the mzXML files
+mzml_dir <- "NEG_MS2"
+
+#' Define the input files
+fls <- list.files(path = mzml_dir, pattern = ".mzXML", full.names = TRUE, recursive = TRUE)
+
+#' Import the data
+sps_all <- Spectra(fls, source = MsBackendMzR())
+
+```
+
+The MS/MS data was loaded from the NEG_MS2 directory following a .mzXML file format. Methods from the Spectra tutorial were followed to process the data. The data was imported using the Spectra package from the MsBackendMzR source. The data was then filtered to only include MS2 spectra matching the m/z of tryptophan with 100 ppm. I had to incrementally increase the ppm value to 75 ppm before filtering spectrums with this function. This resulted in three spectrum that I used to compared against public libraries. The MS2 spectra were processed for noise and scaled to relative intensity values. The library CompoundDB (dataset: AH107048) was used to compare the MS/MS spectra of tryptophan to those tabulated on MassBank public data repositories The similarity scores between the MS/MS spectra of tryptophan and those tabulated on public libraries were calculated using the compareSpectra function. The similarity scores were then plotted using a heatmap which demostrated two of the filtered spectrum having high similarity. The similarity scores ranged from 0 to 1, with 0 indicating no similarity and 1 indicating perfect similarity. The best match was selected for the tryptophan MS/MS spectra and the matching spectra were plotted. The compound that best related to these spectra extracted for tryptophan have returned a result of compund name Deoxyvasicinone. This is a compound that is not related to tryptophan as a molecule structure but does share the same mass and chemical formula This misidentification can be seen as a common issue in untargeted metabolomics analysis as many compounds share the same mass/formula and can be misidentified due to the differences in their structural fragmentation patterns.
+
+```{r}
+#' Define the m/z ratio for an ion of tryptophan
+mz <- tryptophan_mz
+
+#' Subset the dataset to MS2 spectra matching the m/z with 100 ppm
+sps <- filterPrecursorMzValues(sps_all, mz = mz, ppm = 100)
+sps
+```
+```{r}
+#' Plot the 3 spectrum
+plotSpectra(sps[1])
+plotSpectra(sps[2])
+plotSpectra(sps[3])
+
+```
+
+```{r}
+#' Define a filtering function
+low_int <- function(x, ...) {
+    x > max(x, na.rm = TRUE) * 0.05
+}
+```
+
+```{r}
+# Filter Noise
+#' Apply the function to filter the spectra
+sps <- filterIntensity(sps, intensity = low_int)
+```
+
+```{r}
+#' Define a function to scale the intensities. `x` is expected to be a
+#' *peak matrix*, i.e. numeric matrix with columns m/z and intensity
+scale_int <- function(x, ...) {
+    maxint <- max(x[, "intensity"], na.rm = TRUE)
+    x[, "intensity"] <- 100 * x[, "intensity"] / maxint
+    x
+}
+```
+
+```{r}
+# scale the intensities
+#' *Apply* the function to the data
+sps <- addProcessing(sps, scale_int)
+```
+
+```{r}
+# plot after filtering and scaling
+#' Plot the 3 spectrum
+plotSpectra(sps[1])
+plotSpectra(sps[2])
+plotSpectra(sps[3])
+```
+
+```{r}
+#' Pairwise comparison of all spectra
+sim_mat <- compareSpectra(sps, ppm = 20)
+sim_mat
+
+```
+
+```{r}
+# compare the MS/MS spectra of tryptophan 
+hm <- pheatmap(sim_mat, breaks = seq(0, 1, length.out = 101))
+```
+These appear to be 3 separate compounts when comparing the MS/MS spectra of tryptophan to those tabulated on public libraries. The similarity scores between the MS/MS spectra of tryptophan and those tabulated on public libraries were calculated using the compareSpectra function. The similarity scores were then plotted using a heatmap. The similarity scores ranged from 0 to 1, with 0 indicating no similarity and 1 indicating perfect similarity.
+
+```{r}
+#' Filter MassBank for spectra of precursor ion
+mbank_sub <- filterPrecursorMzValues(mbank, mz = mz, ppm = 10)
+mbank_sub
+```
+
+```{r}
+#' Compare MassBank subset to experimental spectra
+res <- compareSpectra(sps, mbank_sub, ppm = 20)
+res
+```
+
+```{r}
+pheatmap(res)
+```
+```{r}
+# Find best match in Mass Bank
+best_match <- which(res == max(res), arr.ind = TRUE)
+best_match
+
+```
+
+```{r}
+# Plot the matching spectrums
+#' Specifying a function to draw peak labels
+label_fun <- function(x) {
+    ints <- unlist(intensity(x))
+    mzs <- format(unlist(mz(x)), digits = 4)
+    mzs[ints < 5] <- ""
+    mzs
+}
+plotSpectraMirror(sps[best_match[1]], mbank_sub[best_match[2]],
+                  ppm = 20, labels = label_fun, labelPos = 2,
+                  labelOffset = 0.2, labelSrt = -30)
+grid()
+```
+```{r}
+# Plot lowest similarity
+plotSpectraMirror(sps[3], mbank_sub[1],
+                  ppm = 20, labels = label_fun, labelPos = 2,
+                  labelOffset = 0.2, labelSrt = -30)
+grid()
+```
+
+```{r}
+# Compound best match
+mbank_best_match <- mbank_sub[best_match[2]]
+mbank_best_match$name
+```
+
+Do the same for uracil  
+
+```{r}
+#' Define the m/z ratio for an ion of uracil
+uracil_mass <- calculateMass("C4H4N2O2")
+uracil_mass
+
+#' Calculate the m/z for the [M+H]+ ion of uracil
+uracil_mz <- mass2mz(uracil_mass, "[M+H]+")
+uracil_mz
+uracil_mz <- uracil_mz[1, 1]
+uracil_mz
+
+```
+```{r}
+#' Define the m/z ratio for an ion of uracil_mz
+mz <- uracil_mz
+
+#' Subset the dataset to MS2 spectra matching the m/z with 10 ppm
+sps <- filterPrecursorMzValues(sps_all, mz = mz, ppm = 88)
+sps
+```
+
+```{r}
+# Filter Noise
+#' Apply the function to filter the spectra
+sps <- filterIntensity(sps, intensity = low_int)
+```
+
+```{r}
+# scale the intensities
+#' *Apply* the function to the data
+sps <- addProcessing(sps, scale_int)
+```
+
+
+```{r}
+#' Plot the 3 spectrum after filtering and scaling
+plotSpectra(sps[1])
+plotSpectra(sps[2])
+plotSpectra(sps[3])
+
+```
+
+```{r}
+#' Pairwise comparison of all uracil spectra
+sim_mat <- compareSpectra(sps, ppm = 20)
+sim_mat
+
+```
+
+```{r}
+#' Filter MassBank for spectra of precursor ion
+mbank_sub <- filterPrecursorMzValues(mbank, mz = mz, ppm = 10)
+mbank_sub
+```
+
+```{r}
+#' Compare MassBank subset to experimental spectra
+res <- compareSpectra(sps, mbank_sub, ppm = 20)
+res
+```
+
+```{r}
+pheatmap(res)
+```
+
+```{r}
+# Find best match in Mass Bank
+best_match <- which(res == max(res), arr.ind = TRUE)
+best_match
+
+```
+
+```{r}
+# Plot the matching spectrums for uracil
+plotSpectraMirror(sps[1], mbank_sub[2],
+                  ppm = 20, labels = label_fun, labelPos = 2,
+                  labelOffset = 0.2, labelSrt = -30)
+grid()
+```
+
+```{r}
+# Plot lowest similarity
+plotSpectraMirror(sps[1], mbank_sub[1],
+                  ppm = 20, labels = label_fun, labelPos = 2,
+                  labelOffset = 0.2, labelSrt = -30)
+grid()
+```
+
+```{r}
+# Compound best match
+mbank_best_match <- mbank_sub[2]
+mbank_best_match$name
+```
+
+When comparing the MS/MS spectra of uracil to those tabulated on public libraries, the signal for uracil matched with the public spectra for uracil. The best match was selected for the uracil MS/MS spectra and the matching spectra were plotted against one another. This is a compound identified as uracil as the molecule structure which shares the same mass and chemical formula.
+
+Do the same for aspartic acid
+
+```{r}
+#' Define the m/z ratio for an ion of aspartic acid
+aspartic_acid_mass <- calculateMass("C4H7NO4")
+
+aspartic_acid_mass
+
+#' Calculate the m/z for the [M+H]+ ion of aspartic_acid
+aspartic_acid_mz <- mass2mz(aspartic_acid_mass, "[M+H]+")
+aspartic_acid_mz
+aspartic_acid_mz <- aspartic_acid_mz[1, 1]
+aspartic_acid_mz
+
+```
+
+```{r}
+#' Define the m/z ratio for an ion of aspartic_acid_mz
+mz <- aspartic_acid_mz
+
+#' Subset the dataset to MS2 spectra matching the m/z with 100 ppm
+sps <- filterPrecursorMzValues(sps_all, mz = mz, ppm = 100)
+sps
+```
+
+```{r}
+# Filter Noise
+#' Apply the function to filter the spectra
+sps <- filterIntensity(sps, intensity = low_int)
+```
+
+```{r}
+# scale the intensities
+#' *Apply* the function to the data
+sps <- addProcessing(sps, scale_int)
+```
+
+
+```{r}
+#' Plot the 3 spectrum after filtering and scaling
+plotSpectra(sps[1])
+plotSpectra(sps[2])
+plotSpectra(sps[3])
+
+```
+
+```{r}
+#' Pairwise comparison of all aspartic_acid_mz spectra
+sim_mat <- compareSpectra(sps, ppm = 20)
+sim_mat
+
+```
+
+```{r}
+#' Filter MassBank for spectra of precursor ion aspartic_acid_mz
+mbank_sub <- filterPrecursorMzValues(mbank, mz = mz, ppm = 10)
+mbank_sub
+```
+
+```{r}
+#' Compare MassBank subset to experimental spectra
+res <- compareSpectra(sps, mbank_sub, ppm = 20)
+res
+```
+
+```{r}
+pheatmap(res)
+```
+
+```{r}
+# Find best match in Mass Bank
+best_match <- which(res == max(res), arr.ind = TRUE)
+best_match
+
+```
+
+
+```{r}
+# Plot the matching spectrums for aspartic_acid_mz
+plotSpectraMirror(sps[best_match[1]], mbank_sub[best_match[2]],
+                  ppm = 20, labels = label_fun, labelPos = 2,
+                  labelOffset = 0.2, labelSrt = -30)
+grid()
+```
+
+```{r}
+# Plot lowest similarity for aspartic_acid_mz spectrum
+plotSpectraMirror(sps[3], mbank_sub[1],
+                  ppm = 20, labels = label_fun, labelPos = 2,
+                  labelOffset = 0.2, labelSrt = -30)
+grid()
+```
+
+```{r}
+# Compound best match for aspartic_acid_mz
+mbank_best_match <- mbank_sub[best_match[2]]
+mbank_best_match$name
+```
+
+When comparing the MS/MS spectra of aspartic acid to those tabulated on public libraries, the signal for aspartic acid matched with the public spectra for L-aspartic acid. The best match was selected for the aspartic acid MS/MS spectra and the matching spectra were plotted against one another. This is a compound identified as aspartic acid as the molecule structure which shares the same mass and chemical formula, however, I am not sure that the D or L form could be determined by the specta.
+
+Exercise 3 (2 points) Run a full xcms analysis for HILIC negative ionization mode using xcms version 4. 
+
+Explain in your own words each one of the steps in the xcms workflow. Which is the rationale of performing different chromatographies and using different ionization modes? (1 point)
+
+# Workflow explanation of xcms:
+
+For xcms workflow, the downloaded, preconverted mzML files were downloaded from the provided data source. To replicate the papers xcms methods, a standard xcms workflow was carried out. First chromatographic peak detection was performed with the centWave algorithm. This algorithm detects peaks in the chromatograms based on the intensity and shape of the peaks. The parameters used for peak detection were ppm = 5, peakwidth = 5/15, snthresh = 10, and prefilter = 3/5000. 
+
+This was followed by retention time alignment using the obiwarp algorithm. This algorithm aligns the retention times of the peaks across samples to correct for any shifts in retention time. The parameters used for retention time alignment were binSize = 0.6 and distFun = "cor_opt".
+
+Peaking group was then carried out for correspondences analysis, grouping like peaks together. The parameters used for peak grouping were bw = 1, minFraction = 0.4, and minSamples = 5. This was done to group peaks that correspond to the same feature across samples.
+
+To deal with missing values, features missing more than 20% values were removed from the data set in the study. This was done to ensure that only features with sufficient data were retained for further analysis. Other missing values were computed by filling in the missing values with half the minimum value.
+
+```{r}
+## Chromatographic peak detection through centwave
+cw_onlinexcms_default <- CentWaveParam(ppm = 5, peakwidth = c(5, 20), 
+                                       snthresh = 10, prefilter = c(3, 5000),
+                                       mzCenterFun = "wMean", integrate = 1L,
+                                       mzdiff = -0.001, fitgauss = FALSE, 
+                                       noise = 0, verboseColumns = FALSE, 
+                                       roiList = list(), firstBaselineCheck = TRUE, 
+                                       roiScales = numeric())
+xdata <- findChromPeaks(raw_data, param = cw_onlinexcms_default) 
+
+## RTime Alignment
+xdata <- adjustRtime(xdata, param = ObiwarpParam(binSize = 0.6))
+
+## Correspondence - Peak Grouping
+pdp_onlinexcms_default <- PeakDensityParam(sampleGroups = pheno$class,
+                                           minFraction = 0.4, 
+                                           bw = 1, binSize = 0.015)
+xdata <- groupChromPeaks(xdata, param = pdp_onlinexcms_default) 
+
+## Fill peaks
+xdata <- fillChromPeaks(xdata, param = ChromPeakAreaParam()) ## ?? missing data errors?
+
+## Extract feature definitions
+feature.info <- as.data.frame(featureDefinitions(xdata))
+
+## Extract feature matrix
+fmat <- featureValues(xdata, value = "maxo")
+
+
+# Remove features with more than 20% missing values
+xfmat <- fmat[, colMeans(is.na(fmat)) < 0.2]
+
+# Fill missing values with half the minimum value
+xfmat[is.na(xfmat)] <- 0.5 * min(xfmat, na.rm = TRUE)
+
+datatable(xfmat)
+```
+
+For the experimental conditions state: How many peaks were detected on average per sample? How many features were finally detected? (1 point)
+
+```{r}
+# count of not NA per sample column
+peaks_per_sample <- apply(!is.na(fmat), 2, sum)
+average_peaks_per_sample <- mean(peaks_per_sample)
+average_peaks_per_sample
+```
+
+The number of peaks detected on average per sample was 3193.573. The number of features detected was 7693 in total across all samples. This was calculated by counting the number of peaks detected in each sample and then averaging the number of peaks detected across all samples. The number of features detected was calculated by counting the number of features detected in each sample and then summing the number of features detected across all samples after xcms analysis.
+
+Exercise 4 (2 points) Use your feature matrix to reproduce the statistical analysis performed by authors:
+
+```{r}
+# Barplot of sample distrubution remove NA values
+barplot(table(sampleData(xdata)$class), main = "Sample Distribution", xlab = "Class", ylab = "Frequency")
+```
+
+To recreate the analysis performed by the authors, a bar plot of the sample distribution was created to visualize the distribution of samples across the different days of collection. 
+
+```{r}
+# create a heatmap of the xfmat
+pheatmap(xfmat, cluster_rows = TRUE, cluster_cols = TRUE, scale = "row", main = "Heatmap of Feature Matrix")
+```
+
+A heatmap of the feature matrix was also created to visualize the patterns of metabolite abundance across the samples. The heatmap shows the relative abundance of metabolites in each sample, with rows representing features and columns representing samples.
+
+Do you get to the same PCA scores plot as in Figure 1, panel B?. Reproduce Figure 3, panel A for Tryptophan as per detected in feces from your HILIC ESI(-) conditions data. How do its levels compare to those from its metabolites? Is there any rationale? (1 point)
+
+```{r}
+# Filter the feature matrix to only include the tryptophan feature
+#tryptophan_feature <- feature.info[,tryptophan_mz ]
+
+# PCA analysis
+pca <- prcomp(t(xfmat), scale = TRUE)
+
+# Plot PCA scores
+plot(pca$x[, 1], pca$x[, 2], pch = 19, xlab = "PC1", ylab = "PC2")
+
+```
+
+A PCA plot was created to visualize the distribution of samples in the feature space (I tried to figure out how to connect the feature info to the fmat data but was having issues determine which of the features would be tryptophan based on the mass). The plot shows the distribution of samples in the feature space and the relationships between samples based on their metabolite profiles. 
+
+Why do to think authors solely use protonated / deprotonated adducts?. What would you suggest for a more comprehensive characterization instead? (1 point)
+
+I think the authors used protonated and deprotonated adducts because these are the most commonly observed ionization states in mass spectrometry, thus covering most of the analytes in the samples. They typically provide sufficient information for initial metabolomics analyses and are often the most abundant, making data interpretation straightforward. However, for a more comprehensive characterization, I would suggest using additional adducts such as sodium (M+Na⁺), potassium (M+K⁺), and ammonium (M+NH₄⁺). These alternative adducts can enhance metabolite identification, particularly in untargeted metabolomics, by improving ionization efficiency and expanding the detectable chemical space. Different adducts form complexes with analytes in distinct ways, potentially leading to improved signal intensity for certain metabolites. This broader approach would allow for the detection of a wider range of metabolites and improve both identification and quantification, especially for compounds that do not ionize efficiently as protonated or deprotonated species. This should provide a more comprehensive view of the metabolome and enhance the identification of metabolites in complex biological samples.
+
+# References
+
+Pristner, Manuel, Daniel Wasinger, David Seki, Katrin Klebermaß-Schrehof, Angelika Berger, David Berry, Lukas Wisgrill, and Benedikt Warth. 2024. "Neuroactive Metabolites and Bile Acids Are Altered in Extremely Premature Infants with Brain Injury." Cell Reports Medicine 5 (April). https://doi.org/10.1016/j.xcrm.2024.101480.
+
+```{r}
+citation("Spectra")
+citation("xcms")
+```
+

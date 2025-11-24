@@ -1,0 +1,310 @@
+---
+title: "Applications_Metagenomics_Evaluation"
+author: "Richard Shipman"
+date: "2024-12-12"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Introduction
+
+This RMarkdown document presents the questions and data analysis for the Application course’s Metagenomics evaluation project. Two metagenomic datasets were provided, along with a set of questions to choose from for analysis. Below, I will describe the libraries used and the data loading process. Citations and additional references are included at the end of the document.
+
+# Libraries
+
+The following libraries, along with their descriptions, were used in this Applications Metagenomics Evaluation project.
+
+	•	phyloseq: Handles microbiome data.
+	•	ggplot2: Customizable plots.
+	•	vegan: Diversity metrics and ordination.
+	•	dplyr: Data manipulation.
+	•	tidyr: Helps tidy datasets.
+	•	plyr: Offers tools for splitting, applying functions, and combining data.
+	•	ggpubr: Publication themes and annotations.
+
+```{r, include=FALSE}
+library(phyloseq)
+library(ggplot2)
+library(vegan)
+library(dplyr)
+library(tidyr)
+library(plyr)
+library(ggpubr)
+```
+
+# Load Data
+
+For the Metagenomics Evaluation project, two RData files were loaded. One file contained Whole Genome Sequencing (WGS) data from vaginal microbiome samples collected before and after treatment from two distinct sites. The second RData file included 16S rRNA data from human fecal samples at treatment timepoints. Additionally, two CSV files were loaded, each containing WGS abundance data and associated metadata.
+
+```{r, include=FALSE}
+# Load WGS data files
+load("ps_WGS.RData")
+Humann_abundance_WGS<-read.csv(file = "Humann_abundance_WGS.txt",
+                               header = TRUE,
+                               sep = "\t")
+metadata_humann_WGS<-read.csv(file = "metadata_humann_WGS.txt",
+                               header = TRUE,
+                               sep = "\t")
+
+# Load 16S data file
+load("ps_16S.RData")
+
+```
+
+
+# WGS Questions
+
+1) Generate a stacked barplot to show the bacterial composition at the species-level
+(top 20 most abundant species) for each sample within the two Medical Centers
+(Thailand and US) and discuss possible global differences in the bacterial
+dominance.
+
+**Code and Plot:**
+
+```{r}
+# Species-level taxonomic assignment
+ps_species <- tax_glom(ps, taxrank = "Species")
+  
+# Top 20 most abundant species
+top_species <- names(sort(taxa_sums(ps_species), decreasing = TRUE)[1:20])
+ps_top <- prune_taxa(top_species, ps_species)
+
+# Melt data
+ps_melt <- psmelt(ps_top)
+
+# Filter by the two Medical Centers
+ps_melt <- ps_melt %>% 
+  filter(MedicalCenter %in% c("Thailand", "US")) 
+
+# Stacked bar plot for bact. composition
+p <- ggplot(ps_melt, aes(x = Sample, y = Abundance, fill = Species)) +
+  geom_bar(stat = "identity", position = "stack") +
+  facet_wrap(~MedicalCenter, scales = "free_x") +
+  labs(title = "Bacterial Composition at Species Level (Top 20 Species)",
+       x = "Sample",
+       y = "Relative Abundance",
+       fill = "Species") +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    legend.position = "bottom",
+    legend.text = element_text(size = 5),
+    plot.margin = margin(10, 10, 20, 10)
+  ) +
+  guides(fill = guide_legend(ncol = 4))
+
+# print plot
+print(p)
+
+```
+
+**Methods:**
+
+The WGS phyloseq data object was processed using the `tax_glom()` function to aggregate taxa at the species level based on their taxonomic rank. Then the top 20 most abundant species in the WGS were selected for using a sorted `taxa_sums()` function, and lesser abundance species were pruned with the `prune_taxa()` function to prepare the data for analysis. The phyloseq data object was then melted into a large data.frame format using the `psmelt()` function. 
+
+A stacked bar plot using the `ggplot()` and `geombar()` functions was created from the formatted WGS phyloseq data object to compare the bacterial composition of samples from two medical center sites (Thailand and the US). The plot was color-coded based on the top 20 species found in each sample.
+
+**Results:**
+
+The results of this data analysis indicate that there are differences in the bacterial composition between the two medical center sites, with a greater visual diversity apparent in the Thailand sample set *(n = 13)* of vaginal microbiome samples when visually compared to the US sample set *(n = 11)*. There also appears to be a divide within the samples for the two Timepoint treatment groups, pre- and post-treatment for bacterial vaginosis which might explain the visual appearance of two subgroups per medical center location. 
+
+The analysis reveals visual differences in bacterial composition between samples from Thailand and the US, with greater diversity observed in the Thailand samples. Additionally, a clear change in bacterial composition is seen between pre- and post-treatment groups for bacterial vaginosis, suggesting treatment-related shifts in the vaginal microbiome with antibiotic treatments. This is consistent with findings in the literature [1], which report that antibiotic treatments selectively target certain microbiome populations while leaving others unaffected.
+
+2) Run beta-diversity analysis (Bray-Curtis distances) and represent by a PCoA the
+sample clustering based on the variable Timepoint (set sample coloring by
+Timepoint). Then, perform a PERMANOVA test to statistically evaluate whether
+the microbiota composition is driving differences between the two timepoints
+(pre and post).
+
+**Code and Plot:**
+
+```{r}
+# PCoA using Bray-Curtis distance
+bray_pcoa <- ordinate(physeq = ps, method = "PCoA", distance = "bray")
+
+# Plot PCoA with Timepoint coloring
+pcoa_plot <- plot_ordination(physeq = ps, ordination = bray_pcoa,
+                             color = "Timepoint", shape = "SampleID") +
+  geom_point(size = 5) +
+  scale_shape_manual(values = c(1:25))+
+  scale_color_manual(values = c("blue", "orange")) +
+  labs(title = "PCoA of Bray-Curtis Distances at Timepoints",
+       x = "PCoA Axis 1",
+       y = "PCoA Axis 2",
+       color = "Timepoint") +
+  theme_bw()
+
+# print plot
+print(pcoa_plot)
+
+# PERMANOVA to test for differences between Timepoints
+# Extract Bray-Curtis distance matrix
+bray_dist <- phyloseq::distance(ps, method = "bray")
+
+# Timepoint as a factor
+sample_data(ps)$Timepoint <- factor(sample_data(ps)$Timepoint)
+
+# PERMANOVA test - adonis2
+adonis_results <- adonis2(bray_dist ~ Timepoint, 
+                          data = as(sample_data(ps), "data.frame"))
+
+# print results
+print(adonis_results)
+```
+
+**Methods:**
+
+To perform beta-diversity analysis using Bray-Curtis distances and visualize the results with a Principal Coordinates Analysis (PCoA) plot, the WGS phyloseq data object was processed using the `ordinate()` function to generate the necessary data for PCoA. A PCoA plot was then created using the `plot_ordination()` and `geom_point()` functions, with coloring based on the Timepoint variable (pre- and post-treatment).
+
+To statistically evaluate whether microbiota composition drives differences between the two timepoints, the Timepoint variable was first converted to a factor using the `factor()` function. The Bray-Curtis distance matrix was then calculated using the `phyloseq::distance()` function. Finally, a PERMANOVA test was performed on these data using the `adonis2()` function to assess statistical differences between the timepoints.
+
+**Results:**
+
+The PERMANOVA permutation test for the effect of Timepoint (treatment pre- and post-) on Bray-Curtis dissimilarities shows that Timepoint does not significantly explain the variation in the data *(p = 0.663)*, with only a small proportion of the total variation *(2.89%)* attributed to Timepoint. Based on these `adonis2` results, Timepoint does not have a substantial impact on the composition of the samples. This could be explained by the fact that the data was not subsetted by the medical center site, which may have introduced variability that masked any potential effects of the Timepoint factor. By considering medical center site-specific differences, we may observe more meaningful variation attributable to Timepoint (pre- vs. post-treatment).
+
+As for Timepoint as a subset factor in this analysis, comparing bacterial composition between Thailand and the US highlights differences in dietary habits. People in Thailand consume a higher proportion of fermented foods, which influence their gut microbiome composition. In the study referenced [2], the microbiomes of individuals from Thailand were monitored as they moved to the US. A significant shift in bacterial species’ and functions' abundance and proportions was observed over time in the new environment.
+
+
+# 16S Questions
+
+1) Compare alpha diversity (Chao1 index) between the gut microbiota at d0 and d15 in female participants and display the p-value in the corresponding boxplot.
+
+**Code and Plot:**
+
+```{r}
+# Filter for female participants
+ps_female <- subset_samples(ps_16S, Sex == "Female")
+
+# Rarefy data
+ps_rarefied <- rarefy_even_depth(ps_female, 
+                                 rngseed = 1, 
+                                 sample.size = min(sample_sums(ps_female)), 
+                                 replace = FALSE)
+# calculate Chao1 index
+alpha_div <- estimate_richness(ps_rarefied, measures = "Chao1")
+
+# Add metadata to alpha diversity
+alpha_div$SampleID <- rownames(alpha_div)
+metadata <- as(sample_data(ps_rarefied), "data.frame")
+alpha_meta <- merge(alpha_div, metadata, by = "SampleID")
+
+# Filter for d0 and d15 timepoints
+alpha_meta_subset <- alpha_meta[alpha_meta$Timepoint %in% c("d0", "d15"), ]
+
+# Sorted correctly to match paired samples
+alpha_meta_subset <- alpha_meta_subset[order(alpha_meta_subset$SampleID, alpha_meta_subset$Timepoint), ]
+
+# Create paired vectors for Chao1 index at d0 and d15
+d0 <- alpha_meta_subset$Chao1[alpha_meta_subset$Timepoint == "d0"]
+d15 <- alpha_meta_subset$Chao1[alpha_meta_subset$Timepoint == "d15"]
+
+# Paired Wilcox test
+wilcox_test <- wilcox.test(d0, d15, paired = TRUE)
+
+# Plot with p-value
+ggplot(alpha_meta_subset, aes(x = Timepoint, y = Chao1, fill = Timepoint)) +
+  geom_boxplot(alpha = 0.8, width = 0.4) +
+  geom_point(aes(group = SampleID), colour = "grey", size = 2, alpha = 0.7) +
+  geom_line(aes(group = SampleID), colour = "grey", linetype = "11") +
+  scale_fill_manual(values = c("blue", "orange")) +
+  theme_bw() +
+  theme(legend.position = "none", 
+        axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(x = "Timepoint", 
+       y = "Chao1 Index", 
+       title = "Gut Microbiota Alpha Diversity (Chao1) at d0 vs d15 (Females)") +
+  annotate("text", x = 1.5, y = max(alpha_meta_subset$Chao1), 
+           label = paste("p-value =", signif(wilcox_test$p.value, digits = 3)), 
+           size = 5, 
+           hjust = 0.5)
+```
+
+**Methods:**
+
+The 16S phyloseq data object was filtered to include only female samples using the `subset_samples()` function. The data were then rarefied using the `rarefy_even_depth()` function to ensure equal sampling depth across samples. The Chao1 index, a measure of alpha diversity, was computed on the filtered and rarefied dataset using the `estimate_richness()` function.
+
+Metadata associated with the 16S phyloseq data were merged into the alpha diversity dataset. This merged dataset was subsequently filtered by timepoint (d0 and d15). Paired vectors for each timepoint were created for analysis.
+
+Statistical differences between the timepoints were assessed using the `wilcox.test()` function to determine whether the Chao1 index varied significantly between the two groups. Results were visualized using `ggplot2` to generate a boxplot showing the distribution of the Chao1 index at both timepoints.
+
+**Results:**
+
+These results indicate a significant difference (p-value = 0.00391) in alpha-diversity (Chao1 index) between the two Timepoints (pre- and post-antibiotic treatment) in the female subset of human fecal samples. Both visually and statistically, there is a decrease in the Chao1 index, suggesting a reduction in 16S-based bacterial species richness following antibiotic treatment. 
+
+Shifts and reductions in species richness following antibiotic treatment have been widely reported in the literature. One study [3] observed a decrease of over 25% in microbial diversity shortly after treatment with beta-lactams. These findings align with the results of this analysis, supporting the conclusion that antibiotic use impacts alpha diversity by targeting microbes susceptible to treatment.
+
+2) Compare the abundance of the top 15 most abundant genera in the gut microbiota of all participants between d0 and d30 and display the corresponding p-value in the facet boxplots. Also, indicate if a clear difference in microbial dominance is observed in the two groups.
+
+**Code and Plot:**
+
+```{r}
+# Aggregate data at the Genus level
+ps_genus <- tax_glom(ps_16S, taxrank = "Genus", NArm = FALSE)
+
+# Calcualte relative abundance
+ps_genus_RA <- transform_sample_counts(ps_genus, function(x) x / sum(x))
+
+# Top 15 most abundant genera
+genus_abundance <- taxa_sums(ps_genus_RA)
+top15_genera <- names(sort(genus_abundance, decreasing = TRUE)[1:15])
+
+# Subset data for top 15 genera and timepoints d0 and d30
+ps_top15 <- prune_taxa(top15_genera, ps_genus_RA)
+ps_subset <- subset_samples(ps_top15, Timepoint %in% c("d0", "d30"))
+
+# Melt data
+ps_melt <- psmelt(ps_subset)
+
+# Box plot and statistical testing for each genus
+p <- ggplot(ps_melt, aes(x = Timepoint, y = Abundance * 100, fill = Timepoint)) +
+  geom_boxplot(alpha = 0.8, width = 0.4) +
+  geom_jitter(size = 1.5, width = 0.1, alpha = 0.7) +
+  facet_wrap(~ Genus, scales = "free_y", ncol = 3, nrow = 5) +  
+  stat_compare_means(
+    aes(group = Timepoint),
+    method = "wilcox.test",
+    label = "p.format",
+    vjust = 2
+  ) +
+  scale_fill_manual(values = c("blue", "orange")) +
+  labs(
+    x = "Timepoint",
+    y = "Relative Abundance (%)",
+    title = "Top 15 Genera Abundance Timepoint Comparison (d0 vs d30)"
+  ) +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+
+# Print the plot
+print(p)
+
+```
+
+**Methods:**
+
+The 16S phyloseq data object was first processed using the `tax_glom()` function to group the data at the genus level. The top 15 genera were then selected based on their total abundance, which was calculated using the `taxa_sums()` function. The `psmelt()` function was used to convert the phyloseq object into a long-format data frame suitable for visualization with `ggplot2.`
+
+A box plot with overlaid jitter points was created to visualize differences in the abundance of the top 15 genera between the two time points. Statistical differences were assessed using the `wilcox.test()` function to compute the `p-value`, determining whether there were significant differences in genus-level abundance between the two time points.
+
+**Results:**
+
+The plots and p-values reveal that the top 15 most abundant genera in human fecal samples exhibit statistically significant differences in response between timepoints (d0 vs d30) for pre- and post-antibiotic treatment. Genera showing a significant change in abundance (p-value < 0.05) between timepoints include Akkermansia, Bacteroides, f_Muribaculaceae, Ligilactobacillus, Prevotellaceae NK3B31 group, Prevotellaceae UCG-001, and Rikenellaceae RC9 gut group. Genera with no significant differences (p-value > 0.05) include Alcaligenes, Alistipes, Alloprevotella, Comamonas, Lachnospiraceae NK4A136 group, Lactobacillus, Pseudomonas, and Sphingomonas.
+
+The differential response to the antibiotics treatment between timepoints may be attributed to factors such as intrinsic antibiotic resistance mechanisms, microbial ecological interactions, growth rates, and the specific antibiotic spectrum, with some genera able to better tolerate or recover from antibiotic treatment while others are more susceptible as mentioned in the following study [4].
+
+# References:
+
+[1] Lamont RF, Sobel JD, Akins RA, Hassan SS, Chaiworapongsa T, Kusanovic JP, Romero R. The vaginal microbiome: new information about genital tract flora using molecular based techniques. BJOG. 2011 Apr;118(5):533-49. doi: 10.1111/j.1471-0528.2010.02840.x. Epub 2011 Jan 20. PMID: 21251190; PMCID: PMC3055920.
+
+[2] Vangay P, Johnson AJ, Ward TL, Al-Ghalith GA, Shields-Cutler RR, Hillmann BM, Lucas SK, Beura LK, Thompson EA, Till LM, Batres R, Paw B, Pergament SL, Saenyakul P, Xiong M, Kim AD, Kim G, Masopust D, Martens EC, Angkurawaranon C, McGready R, Kashyap PC, Culhane-Pera KA, Knights D. US Immigration Westernizes the Human Gut Microbiome. Cell. 2018 Nov 1;175(4):962-972.e10. doi: 10.1016/j.cell.2018.10.029. PMID: 30388453; PMCID: PMC6498444.
+
+[3] Panda S, El khader I, Casellas F, López Vivancos J, García Cors M, Santiago A, et al. (2014) Short-Term Effect of Antibiotics on Human Gut Microbiota. PLoS ONE 9(4): e95476. https://doi.org/10.1371/journal.pone.0095476
+
+[4] Li X, Brejnrod A, Thorsen J, Zachariasen T, Trivedi U, Russel J, Vestergaard GA, Stokholm J, Rasmussen MA, Sørensen SJ. Differential responses of the gut microbiome and resistome to antibiotic exposures in infants and adults. Nat Commun. 2023 Dec 22;14(1):8526. doi: 10.1038/s41467-023-44289-6. PMID: 38135681; PMCID: PMC10746713.
+
+

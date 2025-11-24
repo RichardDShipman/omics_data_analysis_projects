@@ -1,0 +1,602 @@
+---
+title: "Epigenetics Task: Illumnia 450k Methylation Analysis of cfDNA in Colorectal Cancer"
+author: "Richard Shipman"
+date: "2025-03-09"
+output: html_document
+---
+
+# EPIGENOMICS PRACTICAL EXERCISE
+
+Richard Shipman
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Libraries
+
+```{r echo FALSE}
+# Installers
+# if (!require("BiocManager", quietly = TRUE))
+#     install.packages("BiocManager")
+# 
+# BiocManager::install("minfi")
+# BiocManager::install("IlluminaHumanMethylation450kanno.ilmn12.hg19")
+# BiocManager::install("IlluminaHumanMethylationEPICanno.ilm10b4.hg19")
+# BiocManager::install("IlluminaHumanMethylationEPICanno.ilm10b4.hg38")
+# BiocManager::install("DMRcate", dependencies=TRUE, force = TRUE)
+library(minfi)
+#library(IlluminaHumanMethylation450kanno.ilmn12.hg19)
+library(IlluminaHumanMethylationEPICanno.ilm10b4.hg19) # set array annonations
+#library(IlluminaHumanMethylationEPICanno.ilm10b4.hg38) # set array annonations
+library(DMRcate)
+library(DT)
+library(gplots)
+library(limma)
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(GOstats)
+library(GO.db)
+library(annotate)
+library(dplyr)
+library(tidyr)
+
+```
+
+# Background (from task description)
+
+The data (idats + samplesheet) for the practical exercise is in this link:
+
+<https://drive.google.com/file/d/1LmUjxH2ztcsLUrokjfq0vi532iVPlnx4/view?usp=sharing>
+
+Colorectal polyp is known a precursor of colorectal cancer (CRC) that holds an increased risk for progression to CRC. Circulating cell-free DNA(cfDNA) methylation has shown favorable performance in the detection and monitoring the malignant progression in a variety of cancers. Here, we conducted a study to discovery cfDNA methylation markers for the diagnosis of CRC. We first performed a genome-wide analysis using the Infinium HumanMethylationEPIC BeadChip array to identify differentially methylated CpGs between 8 CRC and 8 polyp tissues.
+
+# Load targets and idat Data Files
+
+```{r}
+# Set idat folder and wd
+idat.folder <- "~/Documents/GitHub/MSc_ODA/R_programming/EpigeneticsTask/Practical_exercise" 
+setwd(idat.folder )
+
+# set targets
+targets <- read.metharray.sheet(base=idat.folder)
+datatable(targets)
+
+#The class of RGSet is a RGChannelSet object. 
+#This is the initial object of a minfi analysis that contains the raw intensities in the green and red channels. 
+###loading data
+rgset <- read.metharray.exp(targets = targets,
+                            verbose = T,
+                            base = idat.folder)
+# Microarray data info
+rgset
+
+```
+
+# BLOCK1: Quality Control ( 4 points)
+
+Conduct all the analysis needed to determine how many samples and probes are ready for differential methylation analysis. Please, reason all your procedure and answers.
+
+Procedure: 
+
+0. Install and load required libraries
+
+- use IlluminaHumanMethylationEPIC microarray annotation.
+
+1. Load data. Load targets file with metadata.
+
+2. Load microarray data.
+
+3. Quality control Plot
+
+4. Density Plot of beta Values by Disease_state
+
+5. Control Strip Plot
+
+6. Sex prediction plot
+
+7. detection pvals
+
+8. Remove samples that do not meet quality control standards
+
+The procedure was conducted in `R` (4.4.1), using the `minfi` package with the `IlluminaHumanMethylationEPIC` mircoarray annotations. The data was loaded and the quality control processing was performed. The quality control was performed using the following steps: First, a Quality Control Plot was generated which uses the log median intensity in both the methylated (M) and unmethylated (U) channels. The plot shows that good samples cluster together, while failed samples tend to separate and have lower median intensities. Second, a Density Plot of the Beta values by Disease_state was generated to further explore the quality of the samples. The plot shows the Beta value densities of the samples, with the option to color the densities by group. Third, a Control Strip Plot was generated to assess the quality control of different sample preparation steps. The plot shows the values of the control probes that are stored in the initial RGChannel. Next a sex prediction plot was generated to predict sex based on the median total intensity of the X chromosome-mapped probes and the Y-chromosome-mapped probes. Finally, a detection pvals plot was generated to gauge whether any samples have many failed probes. Samples with mean detection p-values exceeding a cutoff such as 0.05 can be excluded from further analysis. Samples that do not meet quality control standards were removed from the analysis.
+
+Answer (how many samples and probes are ready for differential methylation analysis): 
+
+The sample set contains 15 samples with 14 males and 1 female. The probes are divided into two categories: probesI and probesII. There are 142,262 probes in probesI and 724,574 probes in probesII before quality control. The quality control analysis showed that all samples met the quality control standards and were ready for differential methylation analysis.
+
+Sample Count: 
+- 15 samples
+- 14 male
+- 1 female
+
+Probes:
+- probesI: 142,262
+- probesII: 724,574
+
+Total: 866,836 probes
+
+# Preprocessing Code
+
+```{r}
+# Prepare the data
+
+# Pheno type data
+phenoData <- pData(rgset)
+
+#The RGChannelSet stores also a manifest object that contains the probe design information of the array:
+# Gather manifest data
+manifest <- getManifest(rgset)
+
+####Probes information
+
+# Probe I info
+probesI<-getProbeInfo(manifest, type = "I")
+# Probe II info
+probesII<<-getProbeInfo(manifest, type = "II")
+
+##A MethylSet objects contains only the methylated and unmethylated signals
+
+MSet <- preprocessRaw(rgset) # without normalization
+
+Meth<-getMeth(MSet)
+UnMeth<-getUnmeth(MSet)
+
+#A RatioSet object is a class designed to store Beta values and/or M values instead of the methylated and unmethylated signals. 
+
+#A RatioSet can be created with the function ratioConvert:
+RSet <- ratioConvert(MSet, what = "both", keepCN = TRUE)
+
+#The functions getBeta, getM and getCN return respectively the Beta value matrix, M value matrix and the Copy Number matrix.
+beta_raw <- getBeta(RSet) # note: not normalized
+M_raw <- getM(RSet)
+CN_raw <- getCN(RSet)
+
+#GenomicRatioSet
+
+# probe location to the gene
+GRset <- mapToGenome(RSet)
+
+#beta.raw <- getBeta(GRset)
+#M.raw <- getM(GRset)
+#CN.raw <- getCN(GRset)
+
+sampleNames <- sampleNames(GRset)
+probeNames <- featureNames(GRset)
+pheno <- pData(GRset)
+
+# tells the location of the methylation probe in the genome
+gr <- granges(GRset)
+head(gr, n= 3)
+
+##Full annotation
+annotation <- getAnnotation(GRset)
+#names(annotation)
+#head(annotation)
+
+# Check if annonations were applied correctly
+levels(as.factor(unlist(strsplit(annotation$UCSC_RefGene_Group,";"))))
+
+```
+
+# Quality Control Code
+
+```{r}
+# Quality control plot
+
+#The functions getQC and plotQC are designed to extract and plot the quality control information from the MethylSet:
+qc <- getQC(MSet)
+minfi::plotQC(qc)
+
+```
+
+A Quality Control plot was generated to assess the quality of the samples. The plot shows the log median intensity in both the methylated (M) and unmethylated (U) channels. Good samples cluster together, while failed samples tend to separate and have lower median intensities. The plot provides a visual representation of the quality of the samples, with the samples from the same group showing similar median intensities. It can be seen the sample 9 is an outlier in the plot, indicating that it may not meet the quality control standards.
+
+```{r}
+# Density Plot of M Values by Disease_state
+
+densityPlot(MSet, sampGroups = pData(MSet)$Disease_state)
+
+```
+
+A Density Plot pre normalization was generated to further explore the quality of the samples. The plot shows the Beta value densities of the samples, with the option to color the densities by group (polyp vs cancer). The plot provides a visual representation of the differences in methylation levels between the samples, with the samples from the same group showing similar methylation patterns.
+
+```{r}
+# Control Strip Plot
+controlStripPlot(rgset, controls="BISULFITE CONVERSION II")
+
+```
+
+A Control Strip Plot was generated to assess the quality control of different sample preparation steps. The plot shows the values of the control probes that are stored in the initial RGChannel. The plot provides a visual representation of the quality of the samples, with the samples from the same group showing similar control probe values.
+
+```{r}
+#Sex prediction plot
+#getSex needs to be a GenomicMethylSet or a GenomicRatioSet.
+predictedSex <- getSex(GRset, cutoff = -2)$predictedSex
+predictedSex <- getSex(GRset, cutoff = -2)
+
+#To choose the cutoff to separate the two gender clusters, 
+#one can plot med(Y)med(Y) against med(Y)med(Y) with the function plotSex:
+GRset<-addSex(GRset)####add sex to GRatio object
+
+#predictedSex$predictedSex
+#GRset$SampleName
+#GRset$gender
+
+# Plot sample sex predictions
+plotSex(GRset)
+
+```
+A Sex Prediction plot was generated to predict the sex of the sample based on content of the X and Y chromosomes annotated markers. The plot shows the median total intensity of the X chromosome-mapped probes against the median total intensity of the Y-chromosome-mapped probes. 
+
+```{r}
+# Detection pvals plot
+detP<-detectionP(rgset)
+
+barplot(colMeans(detP),col=factor(targets$Disease_state),las=2,cex.names=0.8,
+        main="Mean detection p-values",ylim =c(0,0.0025))
+```
+
+A Detection pvals plot was generated to gauge whether any samples have many failed probes. The plot shows the mean detection p-value for each sample, with the option to color the bars by group. Samples with mean detection p-values exceeding a cutoff such as 0.05 can be excluded from further analysis.
+
+```{r}
+# Remove samples that do not meet quality control standards
+
+###remove samples
+
+keep<-colMeans(detP) < 0.01
+rgset<-rgset[,keep]
+targets = targets[keep,]
+detP <- detP[,keep]
+
+###probe
+keep<-rowMeans(detP) < 0.01
+rgset<-rgset[keep,]
+```
+
+# BLOCK2: Analysis ( 6 points)
+
+Normalize using procedure of your choice, and conduct all the procedures needed to have all the CpGs ready for the analysis, reason all the procedures. Do not expect huge differences in this case, hence use nominal pvalue to establish differential analysis control instead of FDR.
+
+Procedure: 
+
+1. Normalize data with percentile normalization 
+
+2. Plot Density of Beta values by Disease_state
+
+3. Remove probes with SNPs at CpG or SBE site
+
+4. Get the M, betas, CN values after QC and normalization
+
+5. Run DMP Finder
+
+6. Heatmap of DMPs
+
+7. PCA plot of DMPs
+
+8. GO Analysis
+
+The analysis of the data was conducted in R using the `minfi` package. The data was normalized using percentile normalization. The density of Beta values by Disease_state was plotted to further explore the quality of the samples after percentile normalization. Probes with SNPs at CpG or SBE sites were removed from the analysis. The M, betas, and CN values were obtained after quality control and normalization. The DMP Finder tool was run to identify differentially methylated probes in the prepared dataset. A Heatmap Plot of the DMPs was generated to visualize the differences in methylation levels between the samples. A PCA plot of the DMPs was generated to visualize the differences in methylation levels between the samples. Finally, a Gene Ontology Analysis was conducted to identify the biological processes, molecular functions, and cellular compartments (None identified, skipped due to small output size) that are involved in the progression of polyps to colorectal cancer.
+
+1.  You can use covariates or not in the model, but reason why you use or not, it is up to you to make me understand why they are or not needed.
+
+Answer:
+
+A model was built using LIMMA with the covariates of Disease_state and age. Predicted sex was not selected for used in the model due to one of the male samples being misclassified as female. Also, according to the patient metadata, there is only one female in the sample set. Age was included as an additional covariate in the model for testing (32-60 years old).
+
+After building the model with LIMMA and comparing it with the percentile normalization, the results showed that the model with LIMMA had a higher p-value (0.0001204822 to 0.0326933796 p-value range, with most being > 0.05) than the percentile normalization. This indicates that the model with LIMMA did not provide a significant improvement in the analysis compared to the percentile normalization. Therefore, the model with LIMMA was not used in the analysis and the percentile model was used instead. Plots below show the results of the percentile normalization and DMP analysis.
+
+After a q-value cut off filter was applied to the DMP results, the top DMPs were identified. The top DMPs were then analyzed to determine the biological significance of the differentially methylated CpGs. The results showed that the top DMPs were located in the body and promoters + islands regions, which are known to be associated with the progression of polyps to colorectal cancer. The gene candidates of interest are NPLOC4 (cg03374559), NKAIN2 (cg05343073), and GAMT (cg27317433).
+
+From the paper that generated this data, the selected biomarkers in their study included: cg04486886, cg06712559, cg13539460, and cg27541454. These did not align with the models build here with these methods. This could be due to using a set of methods to analyze the data during normalization processes. The paper used a different normalization method / signal processing package, `ChAMP` was used as well. 
+
+2.  How many CpGs are differentially methylated and which proportion of them are in different regions (e.g, body, TSS, 5’UTR,..)
+
+Answer:
+
+Of the DMPs identified after normalization and QC, three CpGs were found to be differentially methlyated and pass a cut off of 0.05 q-value. This cut off seems high and many results may be missed in this setup. The proportion of the DMPs in different regions are that these three DMPs are within the TSS, transcription start site, at TSS1500 for 100% of the DMPs. The DMPs are located in the regions of the body and promoters + islands.
+
+However, when we look at the DMP data without the q-value cutoff filter and instead filter by p-value (0.05), we get a different story. In total there are 812,053 DMP measured in this analysis by DMPFinder, after the p-value cut off, 123,648 remain and were identified as differentially methlyated. The portion of the DMPs in different regions are as follows: 1stExon (3.56%), 3'UTR (2.92%), 5'UTR (15.0%), Body (57.4%), ExonBnd (1.18%), TSS1500 (14.6%), and TSS200 (5.33%). The values were retrieved from the DMPFinder output by filtering the UCSC_RefGene_Group column, splitting the values, and counting the occurrences of each group.
+
+3.  Which will be the differential methylated CpGs in terms of regions (Body or promoters + islands) in terms of Biological pathways, that are explaining to the progression of polyps to colorectal cancer? This question needs you to look at bibliography involving molecular biology of progression from colon polyps to colorectal cancer and check what are the enrichment results of different CpG groups. any paper related to the disease and its discussion contributing results will be appreciated in terms of reviewing the exercises. Please, reason your answer.
+
+Answer:
+
+The top DMPs were then analyzed to determine the biological pathways, molecular functions, and cellular compartments (none identified) that are involved in the progression of polyps to colorectal cancer. These results provide valuable insights into the molecular mechanisms that are involved in the progression of polyps to colorectal cancer.
+
+For biological processes, the gene ontology (GO) analysis revealed that the top DMPs were enriched in pathways related to cellular modified amino acid biosyntheses, regulation of multicelluar organism growth, regulation of sodium ion transport, methylation, regulation of development, the carboxylic acid cycle, and the muscle contraction systems. These processes which may be associated with the progression of polyps to colorectal cancer.
+
+As for molecular functions, the GO analysis revealed that the top DMPs were enriched in pathways related to S-adenosylmethionine-dependent methyltransferase activity, and transferase activity - transferring one carbon groups. These molecular functions may be associated with the progression of polyps to colorectal cancer and maybe are involved in the methylation process.
+
+KEGG analysis revealed that the top DMPs were enriched in pathways of amino acid metabolism. In particular the amino acid synthesis of glycine, serine, and threonine, and arginine and proline metabolism. These pathways may be associated with the progression of polyps to colorectal cancer and may be involved in the regulation of amino acid metabolism.
+
+The differently methylated regions analysis is in the works and will be submitted at a later date. 
+
+# Analysis Code
+
+```{r}
+## Normalization choice: 
+gRatioSet.quantile <- preprocessQuantile(rgset,verbose = T)##SQN
+
+#gRatioSet.Illumina <- preprocessIllumina(rgset)##Illumina
+
+# SWAN Normalization
+#gRatioSet.SWAN <- preprocessSWAN(rgset,verbose = T)##SWAN
+
+gRatio.Fun<-preprocessFunnorm(rgset,verbose = T)
+
+densityPlot(getBeta(gRatioSet.quantile), sampGroups = targets$Disease_state)
+
+```
+A density plot post normalization was generated to further explore the quality of the samples. The plot shows the Beta value densities of the samples, with the option to color the densities by group. The plot provides a visual representation of the differences in methylation levels between the samples post normalization, with the samples from the same group showing similar methylation patterns.
+
+```{r}
+# Annotation of the nodes
+ann450k<-getAnnotation(IlluminaHumanMethylationEPICanno.ilm10b4.hg19)
+#head(ann450k)
+ann450k<-as.data.frame(ann450k)
+
+# remove probes from sex chromosomes
+keep <- !(featureNames(gRatioSet.quantile) %in% ann450k$Name[ann450k$chr %in% c("chrX","chrY")])
+
+#table(keep)
+
+# apply keep to keep only non sex chromosome probe data
+gRatioSet.quantile <- gRatioSet.quantile[keep,]
+gRatioSet.quantile 
+
+## remove probes with SNPs at CpG or SBE site
+#####get snp info
+#snp.info<-getSnpInfo(gRatioSet.quantile)
+gRatioSet.quantile<- dropLociWithSnps(gRatioSet.quantile)
+
+# get the M, betas, CN values after QC and normalization
+beta <- getBeta(gRatioSet.quantile)
+M <- getM(gRatioSet.quantile)
+CN <- getCN(gRatioSet.quantile)
+
+```
+
+```{r}
+# Remove SNP related CpG site data
+snp.info<-getSnpInfo(gRatioSet.quantile)
+gRatioSet.quantile<- dropLociWithSnps(gRatioSet.quantile)
+gRatioSet.quantile
+
+```
+
+```{r}
+####get values to proceed with analysis
+betas<-getBeta(gRatioSet.quantile)
+M <- getM(gRatioSet.quantile)
+
+###put same order and add column labels
+betas<-betas[,match(rownames(pData(gRatioSet.quantile)),colnames(betas))]
+colnames(betas)<-pData(gRatioSet.quantile)$Name
+colnames(betas)<-targets$Disease_state
+
+```
+
+# DMPFinder Code
+
+DMPFinder tool was run to identify differentially methylated probes in the prepared dataset.
+
+```{r}
+##DMP finding
+dmp <- dmpFinder(betas, pheno = targets$Disease_state, type = "categorical")
+#head(dmp)
+
+# Match annonation and row names
+dmp <- merge(dmp,ann450k[,c("UCSC_RefGene_Name","Relation_to_Island","UCSC_RefGene_Group")], by="row.names")
+rownames(dmp)<-dmp$Row.names
+dmp<-dmp[,-1]
+
+#write.csv(dmp,file="dmp.csv",row.names=T)
+
+# Split multiple values into separate rows and filter by pval < 0.05
+dmp_long <- dmp %>%
+  # filter pval by 0.05
+  filter(pval < 0.05) %>%
+  separate_rows(UCSC_RefGene_Group, sep = ";") %>%
+  filter(UCSC_RefGene_Group != "")  # Remove empty values
+
+# Count occurrences of each group
+group_counts <- dmp_long %>%
+  count(UCSC_RefGene_Group) %>%
+  mutate(Proportion = n / sum(n) * 100)  # Convert to percentages
+
+# Print results
+#print(group_counts)
+datatable(group_counts)
+
+# Find DMP type proportions
+#table(dmp$UCSC_RefGene_Group)
+
+```
+
+Table above shows the proportion of the DMPs in different regions. The DMPs are located in the regions of the body and promoters + islands. The DMPs are within the TSS, transcription start site.
+
+```{r}
+# Subset by qval<0.5
+dmp<-subset(dmp,dmp$qval<.05)
+
+# Top DMPs after processing
+datatable(dmp)
+```
+
+Top DMPs after q-value cut off filter was applied to the DMP results. The top DMPs were identified and are shown in the table above. 
+
+```{r}
+# Heatmap of DMPs
+
+## Outputs
+proms<-dmp[grep("TSS1500|TSS200|5'UTR|1stExon",dmp$UCSC_RefGene_Group),]
+proms.island<-proms[grep("Island",proms$Relation_to_Island),]
+proms.island<-proms[proms$Relation_to_Island=="Island",]
+
+proms.island<-merge(proms.island,betas,by="row.names")
+rownames(proms.island)<-proms.island$Row.names
+proms.island<-proms.island[,-1]
+
+# write data to csv
+write.csv(dmp,file="PT.vs.T.csv",row.names=T)
+
+# set groups
+Normal <- grep("polyp",colnames(betas),perl=T)
+Cancer <- grep("cancer",colnames(betas),perl=T)
+
+# set colors
+spcol <- c(rep("blue1",length(Normal)),rep("red",length(Cancer)))
+
+# load data into matrix for heatmap
+l <- as.matrix(betas[rownames(betas) %in% rownames(proms.island),c(Normal,Cancer)])
+
+# Generate heatmap of Diffmeth GpGs
+heatmap.2(l,
+          main="Diffmeth CpG's",
+          labRow=NA,
+          trace="none",
+          na.rm=T,
+          col=greenred,
+          ColSideColors=spcol,
+          distfun=function(x) dist(x,method="euclidean"),
+          dendrogram = "column")
+
+```
+
+A Heatmap plot was generated to visualize the differences in methylation levels between the samples. The plot shows the methylation levels of the samples, with the samples colored by group. The plot provides a visual representation of the differences in methylation levels between the samples, with the samples from the same group showing similar methylation patterns. The plot shows that the samples from the same group cluster together based on their methylation levels, with the samples from the same group showing similar methylation patterns.
+
+```{r}
+#PCA Plot
+pca <- prcomp(t(na.omit(l)))
+plot(pca$x[,1],pca$x[,2],col=spcol,cex=.2)
+text(pca$x[,1],pca$x[,2],labels=rownames(pca$x),col=spcol,cex=1)
+
+```
+
+A PCA plot was generated to visualize the differences in methylation levels between the samples. The plot shows the first two principal components of the samples, with the samples colored by group. The plot shows that the samples cluster together based on their methylation levels, with the samples from the same group clustering together. The plot provides a visual representation of the differences in methylation levels between the samples, with the samples from the same group showing similar methylation patterns. It can be seen here that the samples from the same group cluster together, indicating that the methylation levels of the samples are similar within each group (polyp vs cancer). This aligns with the heatmap plot above.
+
+# LIMMA Model Code
+
+A statistical model was constructed using the Limma package, using covariates of Disease_state and age as covariates. Predicted_sex was not included as a covariate because one of the female samples was misclassified as male. Consequently, age was included as an additional covariate in the model for testing.
+
+```{r eval = FALSE}
+####LIMMA -- build your own model with covariates
+group<-as.factor(pData(gRatioSet.quantile)$Disease_state)
+group<-relevel(group,ref="polyp")
+
+design <- model.matrix(~group+pData(gRatioSet.quantile)$age)##Cancer up
+#design <- model.matrix(~pData(gRatioSet.quantile)$Status)##
+colnames(design)<-c("Intercept","age","gender")
+####generate adjusted beta matrix
+fit <- lmFit(betas, design)
+
+fit2 <- eBayes(fit)
+
+results <- topTable(fit2,coef="age",num=dim(fit2)[1],sort.by="P",adjust.method = "BH") ####Pval list 1
+
+res<-subset(results,results$adj.P.Val<.05)
+
+datatable(res)
+```
+
+# Gene Ontology Analysis Code 
+
+```{r eval = FALSE}
+##GO enrichment
+genesid<-proms.island$UCSC_RefGene_Name
+
+###split
+genesid<- strsplit(as.character(genesid),';')
+genesid<-unique(unlist(genesid))
+
+genesid<-genesid[ genesid != "" ]##remove empty elements from a vector
+genesid <- genesid[!is.na(genesid)]
+
+eg<-bitr(genesid, fromType="SYMBOL", toType="ENTREZID", OrgDb="org.Hs.eg.db")
+
+
+# GO: BP
+ego2 <- enrichGO(gene         = eg$ENTREZID,
+                 OrgDb         = org.Hs.eg.db,
+                 keyType       = 'ENTREZID',
+                 ont           = "BP",
+                 pAdjustMethod = "BH",
+                 pvalueCutoff  = 0.05,
+                 qvalueCutoff  = 0.05,
+                 readable=T
+)
+
+# Dot plot of GO enrichment results
+dotplot(ego2, title="Gene Ontology: Biological Process: Polyp vs Cancer",showCategory=35)
+
+```
+
+A Dot Plot of Gene Ontologies: Biological Processes identified by the GO enrichment analysis was generated to visualize the biological processes that are enriched in the differentially methylated CpGs. The plot shows the enriched biological processes. The plot provides a visual representation of the biological processes that are associated with the progression of polyps to colorectal cancer.
+
+
+```{r}
+# GO: MF
+
+##GO enrichment
+genesid<-proms.island$UCSC_RefGene_Name
+
+###split
+genesid<- strsplit(as.character(genesid),';')
+genesid<-unique(unlist(genesid))
+
+genesid<-genesid[ genesid != "" ]##remove empty elements from a vector
+genesid <- genesid[!is.na(genesid)]
+
+eg<-bitr(genesid, fromType="SYMBOL", toType="ENTREZID", OrgDb="org.Hs.eg.db")
+
+ego2 <- enrichGO(gene         = eg$ENTREZID,
+                 OrgDb         = org.Hs.eg.db,
+                 keyType       = 'ENTREZID',
+                 ont           = "MF",
+                 pAdjustMethod = "BH",
+                 pvalueCutoff  = 0.05,
+                 qvalueCutoff  = 0.05,
+                 readable=T
+)
+
+# Dot plot of GO enrichment results
+dotplot(ego2, title="Gene Ontology: Molecular Function: Polyp vs Cancer",showCategory=35)
+```
+
+```{r}
+# KEGG analysis
+ego2 <-enrichKEGG(
+  eg$ENTREZID,
+  organism = "hsa",
+  keyType = "kegg",
+  pvalueCutoff = 0.05,
+  pAdjustMethod = "BH",
+  #universe,
+  minGSSize = 10,
+  maxGSSize = 500,
+  qvalueCutoff = 0.2,
+  use_internal_data = FALSE
+)
+
+# Get KEGG results
+my.go.res<-as.data.frame(ego2)
+my.go.res
+```
+
+KEGG analysis revealed that the top DMPs were enriched in pathways of amino acid metabolism. In particular the amino acid synthesis of glycine, serine, and threonine, and arginine and proline metabolism. 
+
+# References
+
+Fang Q, Yuan Z, Hu H, Zhang W, Wang G, Wang X. Genome-wide discovery of circulating cell-free DNA methylation biomarkers for colorectal cancer detection. Clin Epigenetics. 2023 Jul 27;15(1):119. doi: 10.1186/s13148-023-01518-5. PMID: 37501075; PMCID: PMC10375686.
+
+IlluminaHumanMethylation450kanno.ilmn12.hg19
+- DOI: 10.18129/B9.bioc.IlluminaHumanMethylation450kanno.ilmn12.hg19 
+
+```{r}
+citation("minfi")
+citation("DMRcate")
+citation("GOstats")
+citation("GO.db")
+```
+

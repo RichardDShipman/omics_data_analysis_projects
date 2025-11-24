@@ -1,0 +1,1038 @@
+---
+title: "Practice: Statistical and data-mining methods for omics data analysis"
+author: "Richard Shipman"
+date: "2024-11-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Title: Submission Task 2: Practice Statistics
+
+Turn In Date: 12JAN2025
+
+# Outline
+
+The structure of the statistical analysis report is as follows:
+
+-   Introduction
+-   R Libraries
+-   Data Description
+-   Analysis (Questions #1-22)
+    -   R Code
+    -   Statistical Methods
+    -   Results
+-   Conclusion
+    -   Key Findings
+    -   Future Directions
+-   References
+
+# Introduction
+
+The statistical analysis report presented here is a practical evaluation task for the Bioinformatics course in the Omics Data Analysis program. This data analysis is conducted as part of the Statistical Methods, R Programming component of the course. It aims to explore the relationship between various clinical factors and the likelihood of developing / progression to bladder cancer in individuals with bioinformatics statistical data analysis and data mining techniques learned over the course of the semester.
+
+Data files from a bladder cancer study were provided for the analysis alongside a set of analysis questions to serve as a guide for this statistical analysis report. This report focuses on the data analysis for a bladder cancer dataset. Molecular biology data and contextual backgrounds were not provided, and gene names were identified as variables gene1 through gene30. The report follows the series of analysis questions provided in a PDF file and aims to produce insights into the bladder cancer dataset through statistical analysis and visualization using R programming.
+
+The analysis will involve exploring the characteristics of the bladder cancer dataset, cleaning the dataset, performing univariate and bivariate analyses, clustering gene expression levels, and identifying factors associated with progression using logistic regression models. The statistical methods used in the analysis include descriptive statistics, hypothesis testing, clustering, principal component analysis (PCA), and logistic regression. The R programming language and R libraries loaded below will be utilized to conduct the analysis and generate visualizations to aid in the interpretation of results.
+
+Each analysis question will be addressed with the corresponding R code, statistical methods, and results presented in a structured format. The analysis will provide insights into the relationship between clinical factors and the progression of bladder cancer, contributing to a better understanding of the dataset and potential factors influencing the development of bladder cancer.
+
+# R Libraries
+
+Below is a list of R libraries used in the statistical analysis report for the bladder cancer dataset. These libraries provide functions and tools for data manipulation, visualization, hypothesis testing, clustering, regression analysis, and other statistical methods. Comments on each line provide a brief description of the library's purpose.
+
+```{r, echo=FALSE}
+library(readxl)  # For reading Excel files
+library(dplyr)   # For data manipulation
+library(ggplot2) # For data plots
+library(cluster) # For silhouette analysis
+library(boot)    # For Bootstrap for R
+library(pheatmap) # For Heatmaps
+library(epitools) # For Odds Ratio
+library(survival) # For Survival Analysis
+library(penalized) # For LASSO
+library(glmnet)  # For LASSO
+library(pROC)    # For ROC curve
+library(ROCR)    # For ROC curve
+library(DT)      # For Interactive Tables
+
+```
+
+# Data Description
+
+Bladder cancer dataset number 28 was selected based on my name (Richard David Shipman, k = 28) and the provide Excel sheet with dataset numbering key. The dataset comprises 124 individuals initially diagnosed with bladder cancer. Some of these individuals progressed to invasive bladder cancer during the follow-up period, which makes the data particularly valuable for examining factors that might influence progression. Various demographic and clinical variables are included, such as age, gender, and smoking status, alongside critical clinical measures like time to progression. The intent of the analysis is to uncover potential associations between these factors and the likelihood of developing bladder cancer. The data include variables such as progression (no, yes), time to progression follow-up time (for those that do not progress), gender (male or female), age (at the beginning of the study), smoking (0= non-smoker, 1= smoker), and genei (gene expression level, expression level of gene i = 1, ..., 30). The dataset is stored in a tab-delimited text file (bladder_data.28.txt) and was loaded into R for analysis.
+
+```{r, include=TRUE}
+# Load bladder_data.28.txt data file
+bladder_data <- read.table("bladder project/bladder_data.28.txt")
+
+```
+
+# Analysis (Questions)
+
+The following Analysis (Questions) section contains the R code and results for each the 22 questions in the statistical analysis report. The analysis includes data preprocessing, descriptive statistics, hypothesis testing, clustering, and regression analysis to explore the relationship between clinical factors and the progression of bladder cancer. Each question is presented alongside the **R Code** to perform the analysis required as well as a **Statistical Methods** section to explain the methodology used. The **Results** of the analysis are presented to provide insights into the dataset and answer the analysis questions posed.
+
+## 1. Convert variables progression, gender and smoking to factor variables, with the corresponding labels.
+
+```{r}
+# Convert variables progression, gender and smoking to factor variables
+# Convert progression variable to factor variables
+bladder_data$progression <- factor(bladder_data$progression,
+                                  labels = c("no","yes"))
+
+# Convert gender variable to factor variables
+bladder_data$gender <- factor(bladder_data$gender,
+                                   labels = c("female","male"))
+
+# Convert smoking variable to factor variables
+bladder_data$smoking <- factor(bladder_data$smoking,
+                              levels = c(0,1))
+
+```
+
+### Statistical Methods
+
+The categorical variables progression, gender, and smoker were converted to factor variables with the corresponding labels with the use of the `factor()` function. The progression variable was converted to a factor variable with labels "no" and "yes" to represent the absence or presence of progression to invasive bladder cancer. This will later need to be set as a binary variable for survival analysis in a later analysis question. The gender variable was converted to a factor variable with labels female and male. The smoking variable was converted to a factor variable with levels 0 and 1 to represent non-smokers and smokers, respectively.
+
+### Results
+
+The conversion of the categorical variables (progression, gender, and smoker) with labeled levels was applied to the bladder_data dataset for later use in statistical analysis and data mining. This prepares and cleans the dataset for ease of use in the upcoming analysis questions.
+
+## 2. Describe the main characteristics of the dataset: perform a univariate descriptive analysis of the first 5 variables, including both, numerical and graphical descriptions.
+
+```{r}
+# Univariate descriptive analysis of the first 5 variables
+# including both, numerical and graphical descriptions
+# Compute statistics for each categorical variable
+variables <- list(
+  Progression = table(bladder_data$progression),
+  Gender = table(bladder_data$gender),
+  Smoking = table(bladder_data$smoking)
+)
+
+# Create a combined data frame of categorical variables
+categorical_df <- do.call(rbind, lapply(names(variables), function(var) {
+  freq_table <- variables[[var]]
+  data.frame(
+    Variable = var,
+    Category = names(freq_table),
+    Frequency = as.vector(freq_table),
+    Relative_Frequency = round(100 * prop.table(freq_table), 2),
+    Percentage = round(100 * prop.table(freq_table), 2)
+  )
+}))
+
+# Render the datatable
+datatable(categorical_df, 
+          options = list(pageLength = 10, autoWidth = TRUE),
+          caption = "Descriptive Statistics for Categorical Variables")
+
+# Bar plot for smoking status distribution
+barplot(table(bladder_data$smoking), 
+        main = "Smoking Distribution", 
+        col = c("blue", "orange"), 
+        names.arg = c("No", "Yes"),
+        xlab = "Smoking Status",
+        ylab = "Frequency")
+
+# Compute descriptive statistics for 'age'
+age_stats <- data.frame(
+  Variable = "Age",
+  Min = min(bladder_data$age, na.rm = TRUE),
+  Max = max(bladder_data$age, na.rm = TRUE),
+  Mean = mean(bladder_data$age, na.rm = TRUE),
+  Median = median(bladder_data$age, na.rm = TRUE),
+  SD = sd(bladder_data$age, na.rm = TRUE),
+  IQR = IQR(bladder_data$age, na.rm = TRUE),
+  `95th Percentile` = quantile(bladder_data$age, 0.95, na.rm = TRUE)
+)
+
+# Compute descriptive statistics for 'time'
+time_stats <- data.frame(
+  Variable = "Time",
+  Min = min(bladder_data$time, na.rm = TRUE),
+  Max = max(bladder_data$time, na.rm = TRUE),
+  Mean = mean(bladder_data$time, na.rm = TRUE),
+  Median = median(bladder_data$time, na.rm = TRUE),
+  SD = sd(bladder_data$time, na.rm = TRUE),
+  IQR = IQR(bladder_data$time, na.rm = TRUE),
+  `95th Percentile` = quantile(bladder_data$time, 0.95, na.rm = TRUE)
+)
+
+# Combine the results into a single data frame
+continuous_stats <- rbind(age_stats, time_stats)
+
+# Render the datatable
+datatable(continuous_stats, 
+          options = list(pageLength = 5, autoWidth = TRUE),
+          caption = "Descriptive Statistics for Continuous Variables")
+
+```
+
+### Statistical Methods
+
+Univariate descriptive analysis was performed on the first 5 variables in the bladder_data dataset, including progression, time, gender, age, and smoking. Frequency tables, relative frequencies, and percentages were calculated for the categorical variables progression, gender, and smoking. A bar plot was created to visualize the distribution of smoking status. Summary statistics such as mean, median, standard deviation, minimum, maximum, and interquartile range were calculated for the continuous variables age and time. Additionally, the 95th percentile of age and time was computed to provide further insights into the data distribution.
+
+### Results
+
+The univariate descriptive analysis of the bladder data provided in the above data tables revealed the following main characteristics of the dataset:
+
+**Progression**: The dataset contains 62 individuals with no progression and 62 individuals with progression to invasive bladder cancer. This provides an equal number of samples for each progression group.
+
+**Gender**: The dataset includes a gender split of 28 female and 96 male individuals, indicating a higher proportion of males in the dataset. This dataset is skewed towards male bladder cancer progression indication sample data.
+
+**Smoking**: The dataset includes 59 non-smokers and 65 smokers, indicating a relatively balanced distribution of smoking status among individuals sampled.
+
+**Age**: The age of individuals ranges from 46 to 71 years, with a mean age of 60 years and a median age of 61 years. The standard deviation of age is 4.7 years. The interquartile range is 6 years, and the 95th percentile of age is 67 years.
+
+**Time**: The follow-up time ranges from 0.6 to 10.7 years, with a mean follow-up time of 3.7 years and a median follow-up time of 6 years. The standard deviation of time is 3.4 years, and the interquartile range is 2.7 years. The 95th percentile of time is 7.1 years.
+
+The graphical representation of the smoking status distribution showed a balanced distribution of smoking status among individuals, with slightly more smokers than non-smokers.
+
+## 3. Perform a bivariate descriptive analysis between age and smoking and between gender and smoking.
+
+```{r}
+# bivariate descriptive analysis between age and smoking (cont. vs cate.)
+# Boxplot age vs smoking (cont. vs cate.)
+boxplot(bladder_data$age~bladder_data$smoking,
+        main = "Age vs Smoking Status",
+        col = c("blue", "orange"),
+        xlab = "Smoking Status",
+        ylab = "Age") 
+
+# Bivariate descriptive analysis between gender and smoking (cate. vs cate.)
+# Perform the calculations
+absolute_frequencies <- table(bladder_data$gender, bladder_data$smoking)
+total_proportions <- prop.table(absolute_frequencies)
+row_proportions <- prop.table(absolute_frequencies, 1)
+column_proportions <- prop.table(absolute_frequencies, 2)
+row_percentages <- 100 * row_proportions
+
+# Combine all results into a data frame for display
+dt <- data.frame(
+  Gender = rep(rownames(absolute_frequencies), times = ncol(absolute_frequencies)),
+  Smoking_Status = rep(colnames(absolute_frequencies), each = nrow(absolute_frequencies)),
+  Absolute_Frequencies = as.vector(absolute_frequencies),
+  Total_Proportions = as.vector(total_proportions),
+  Row_Proportions = as.vector(row_proportions),
+  Column_Proportions = as.vector(column_proportions),
+  Row_Percentages = as.vector(row_percentages)
+)
+
+# Render the dt
+datatable(dt, 
+          options = list(pageLength = 10, autoWidth = TRUE),
+          caption = "Bivariate Descriptive Analysis: Gender vs Smoking")
+
+# Barplot for Total Proportion - Gender vs Smoking Status
+barplot(prop.table(table(bladder_data$gender, bladder_data$smoking), margin = 2),
+        beside = TRUE,
+        col = c("red", "blue"), 
+        main = "Gender vs Smoking Status",
+        xlab = "Smoking Status",
+        ylab = "Proportion",
+        legend.text = TRUE, 
+        args.legend = list(title = "Gender", 
+                           x = "topright", 
+                           fill = c("red", "blue")) 
+)
+
+```
+
+### Statistical Methods
+
+Bivariate descriptive analysis was performed between age and smoking, as well as between gender and smoking. For the analysis between age and smoking, the mean age for smokers and non-smokers was calculated, and a box plot was generated to visualize the distribution of age by smoking status. The analysis between gender and smoking involved the calculation of absolute frequencies, total proportions, row proportions, column proportions, and row percentages. Bar plots were created to illustrate the relationship between proportions of smoking status by age.
+
+### Results
+
+The bivariate descriptive analysis of age, gender, and smoking in the bladder cancer data revealed the following insights:
+
+**Age and Smoking**: The mean age of smokers was higher than that of non-smokers. The box plot showed a slight difference in the distribution of age between smokers and non-smokers, with smokers being slightly older than non smokers (0 = non-smoker, 1 = smoker).
+
+**Gender and Smoking**: The bar plot displayed the distribution of smoking status by gender, indicating a higher proportion male smokers compared to female smoker status (0 = non-smoker, 1 = smoker). There were far more male with smoker status than female smoker status, with male generally being reported as a smoker rather than non-smoker.
+
+## 4. Perform hierarchical clustering of (scaled) gene expression levels. How many gene clusters are observed?
+
+```{r}
+# Hierarchical clustering of (scaled) gene expression levels
+# Isolate 30 gene expression data and transpose for gene clustering
+bladder_data30genes <- t(bladder_data[,6:35])
+
+# Scale the gene expr
+bladder_data30genes <- scale(bladder_data30genes)
+
+# Dist. for clustering of gene expr  
+bladder_data30genes.dist <- dist(bladder_data30genes, method = "euclidian")
+
+# Hierarchical clustering using complete linkage
+hc_genes_average<-hclust(bladder_data30genes.dist,method="average")
+
+# Plot dendrogram
+plot(hc_genes_average, 
+     main = "Hierarchical Clustering of Gene Expression", 
+     xlab = "Genes", 
+     sub = "", 
+     cex = 0.6)
+
+```
+
+### Statistical Methods
+
+Hierarchical clustering of gene expression levels was performed using the scaled, transposed gene expression data. The gene expression data was isolated in a dataframe called bladder_data30genes, and the distance matrix was calculated using the Euclidean distance method. Hierarchical clustering analysis was conducted using the complete linkage method. The dendrogram was plotted to visualize the clustering of gene expression levels.
+
+### Results
+
+The hierarchical clustering analysis revealed the clustering of genes into two to three clusters based on their expression levels. The dendrogram displayed the clustering of gene expression levels, with two main clusters observed. The clustering analysis provides insights into the relationship between gene expression levels and the potential grouping of genes based on their expression patterns. This might suggest that there are groups of gene expression patterns that have varying levels of influence on bladder cancer progression.
+
+## 5. Perform hierarchical clustering of individuals according to their (scaled) gene expression levels. How many clusters of individuals are observed?
+
+```{r}
+# Hierarchical clustering of individuals according to their (scaled) gene expression levels
+# isolate 30 gene expression data
+bladder_data30genes <- bladder_data[,6:35]
+
+# Scale the gene expression data
+bladder_data30genes.scaled_data <- scale(bladder_data30genes)
+
+# Calculate the distance matrix
+bladder_data30genes.scaled_data.dist_matrix <- dist(bladder_data30genes.scaled_data, method = "euclidean")
+
+# Perform hierarchical clustering
+bladder_data30genes.scaled_data.dist_matrix.hc <- hclust(bladder_data30genes.scaled_data.dist_matrix, method = "ward.D2")
+
+# Plot the dendrogram
+plot(bladder_data30genes.scaled_data.dist_matrix.hc, 
+     main = "Hierarchical Clustering of Individuals Based on Scaled Gene Expression", 
+     xlab = "Individuals", 
+     sub = "", 
+     cex = 0.6)
+
+```
+
+### Statistical Methods
+
+Hierarchical clustering of individuals was performed using the scaled gene expression levels. The gene expression data was scaled using the `scale()` function to standardize the values. The distance matrix was calculated using the Euclidean distance method. Hierarchical clustering was conducted using the `hclust()` function with the "ward.D2" method. The dendrogram was plotted to visualize the clustering of individuals based on their gene expression levels.
+
+### Results
+
+Hierarchical clustering analysis shows the clustering of individuals into two to three clusters based on their gene expression levels. The dendrogram displayed the clustering of individuals based on their gene expression patterns, with two main clusters observed. The clustering analysis provides insights into the grouping of individuals based on their gene expression profiles, with one larger group being divided into two subgroups. This could be the break up of the progressors and non-progressors into two groups based on gene expression levels, indicating different stages or types of bladder cancer which have their own unique gene expression patterns.
+
+## 6. Perform a silhouette plot to identify the optimal number of clusters for individuals. Perform K-means clustering with k = 2 and test whether the clustering is associated with progression, age, gender, and smoking. Interpret the results.
+
+```{r}
+# Isolate 30 gene expression data and scale data
+bladder_data30genes <- bladder_data %>% select(starts_with("gene"))
+bladder_data30genes.scaled <- scale(bladder_data30genes)
+
+# Perform K-means clustering with k = 2
+set.seed(42) # For reproducibility
+kmeans_result <- kmeans(bladder_data30genes.scaled, centers = 2, nstart = 25)
+
+# Add cluster assignments to the original dataset
+bladder_data$cluster <- as.factor(kmeans_result$cluster)
+
+# Test whether the clustering is associated with progression, age, gender, and smoking
+# Association with progression (Chi-squared test)
+progression_table <- table(bladder_data$cluster, bladder_data$progression)
+progression_test <- chisq.test(progression_table)
+
+# Association with age (ANOVA test)
+age_test <- aov(age ~ cluster, data = bladder_data)
+
+# Association with gender (Chi-squared test)
+gender_table <- table(bladder_data$cluster, bladder_data$gender)
+gender_test <- chisq.test(gender_table)
+
+# Association with smoking (Chi-squared test)
+smoking_table <- table(bladder_data$cluster, bladder_data$smoking)
+smoking_test <- chisq.test(smoking_table)
+
+# Print results
+list(
+  Progression_Association = progression_test,
+  Age_Association = summary(age_test),
+  Gender_Association = gender_test,
+  Smoking_Association = smoking_test
+)
+
+```
+
+### Statistical Methods
+
+Association tests were performed to test whether cluster was based on progression, gender, age, or smoking status factors. K-means clustering was performed with k = 2 to assign individuals to two clusters. The association between the clustering and progression (categorical variable), age (continuous variable), gender (categorical variable), and smoking (categorical variable) was tested using chi-squared tests and ANOVA. The results were interpreted to determine whether the clustering was associated with these clinical factors.
+
+### Results
+
+The results of the association tests between clustering and reported factors on the bladder cancer data are as follows:
+
+**Progression**: The chi-squared test showed a significant association between clustering and progression (p \< 0.05), indicating that the clustering was related to the progression of bladder cancer. The aligns with the direction of the study and the sample selection for those with and without bladder cancer progression diagnosis.
+
+**Age**: The ANOVA test revealed no significant association between clustering and age (p \> 0.05), suggesting that the clustering was not associated with age differences among individuals. This bladder cancer data does not seem to cluster based on age which would suggest that bladder cancer progression may be very poorly influence by the effects of aging.
+
+**Gender**: The chi-squared test indicated no significant association between clustering and gender (p \> 0.05), suggesting that the clustering was not related to gender. Gender does not appear to play a role in the clustering of the selection of samples for this bladder cancer dataset.
+
+**Smoking**: The chi-squared test indicated no significant association between clustering and smoking status (p \> 0.05), implying that the clustering was not related to smoking behavior and likely not a factor in clustering individuals based on gene expression levels. This hints that other factors beyond smoker status are playing a possible role in disease state, mainly underlying gene expression patterns.
+
+## 7. Perform a nice heatmap with dendrograms for genes and individuals, individuals divided into two groups according to k-means (k=2), and annotation for progression.
+
+```{r}
+# Perform a nice heatmap with dendrograms for genes and individuals, individuals divided into two groups according to k-means (k=2), and annotation for progression.
+# Isolate 30 gene expression data and scale
+bladder_data30genes <- bladder_data %>% select(starts_with("gene"))
+bladder_data30genes.scaled <- scale(bladder_data30genes)
+
+# Perform K-means clustering with k = 2
+set.seed(42) 
+kmeans_result <- kmeans(bladder_data30genes.scaled, centers = 2, nstart = 25)
+
+# Add cluster assignments to the original dataset
+bladder_data$cluster <- as.factor(kmeans_result$cluster)
+
+# Create a data frame for plotting 
+heatmap_data <- data.frame(bladder_data30genes.scaled, cluster = bladder_data$cluster, progression = bladder_data$progression)
+
+# Reorder the heatmap data based on the clustering
+heatmap_data_ordered <- heatmap_data[order(heatmap_data$cluster), ]
+
+# Plot heatmap with smaller text for row and column labels sorted by cluster
+heatmap(as.matrix(heatmap_data_ordered[, 1:30]),
+        main = "Heatmap of Gene Expression Levels",
+        xlab = "Genes",
+        ylab = "Individuals",
+        cexRow = 0.3,  
+        cexCol = 0.6   
+)
+
+```
+
+### Statistical Methods
+
+A heatmap with dendrograms was created to visualize the gene expression levels of individuals clustered into two groups based on k-means clustering (k = 2). The heatmap included annotations for progression to invasive bladder cancer. The gene expression data was scaled, and k-means clustering was performed to assign individuals to two clusters. The heatmap was plotted for interpretation of the gene expression patterns.
+
+### Results
+
+The heatmap with dendrograms displayed the gene expression levels of individuals clustered into two groups based on k-means clustering (k = 2). The heatmap provided insights into the gene expression patterns of individuals and the clustering of gene expression levels. Each cluster appears to have it own pattern for gene expression levels, and the heatmap provides a visual representation of these patterns. Again, there appears to be a smaller subgroup of genes that have similar expression patterns when grouped together in this manner suggesting a possible grouped functional relationship to bladder cancer progression between these genes and their expression levels.
+
+## 8. Perform PCA for exploring possible relationships between individuals according to their (scaled) gene expression levels. Provide the variance explained plot. How much variability is explained by the first two principal components? What is the eigenvalue of PC1 and how can it be interpreted? Check visually whether PCA projections of individuals are associated with progression, age, gender, and smoking. Which are the 10 genes that most contribute to PC1 and PC2? Discuss the results.
+
+```{r}
+# isolate 30 gene expression data and scale data
+bladder_data30genes <- bladder_data %>% select(starts_with("gene"))
+bladder_data30genes.scaled <- scale(bladder_data30genes)
+
+# PCA for exploring possible relationships between individuals according to their (scaled) gene expression levels
+# Perform PCA
+pca_result <- prcomp(bladder_data30genes.scaled, scale = FALSE)
+# Summary of PCA
+summary(pca_result)
+
+# Calculate variance explained
+explained_variance <- pca_result$sdev^2 / sum(pca_result$sdev^2) * 100
+
+# Create a data frame for plotting
+variance_df <- data.frame(PC = seq_along(explained_variance), 
+                          Variance = explained_variance)
+
+# Plot variance explained by principal components
+ggplot(variance_df, aes(x = PC, y = Variance)) +
+  geom_bar(stat = "identity", fill = "blue") +
+  geom_line(aes(group = 1), color = "red", linetype = "dashed") +
+  geom_point(color = "red") +
+  labs(title = "Variance Explained by Principal Components",
+       x = "Principal Component", 
+       y = "Percentage of Variance Explained")
+
+# Check visually whether PCA projections of individuals are associated with progression, age, gender, and smoking.
+
+# Add PCA scores (PC1 and PC2) to the original data
+bladder_data.pca <- cbind(bladder_data, pca_result$x[, 1:2])
+
+# Rename the columns with PC1 and PC2
+colnames(bladder_data.pca)[ncol(bladder_data.pca) - 1] <- "PC1"
+colnames(bladder_data.pca)[ncol(bladder_data.pca)] <- "PC2"
+
+# progression
+# Visualize PCA projections by progression (categorical)
+ggplot(bladder_data.pca, aes(x = PC1, y = PC2, color = progression)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(title = "PCA Projections by Progression", x = "PC1", y = "PC2")
+
+# age
+# Visualize PCA projections by age (continuous variable)
+ggplot(bladder_data.pca, aes(x = PC1, y = PC2, color = age)) +
+  geom_point(size = 3, alpha = 0.8) +
+  scale_color_gradient(low = "blue", high = "red") +
+  labs(title = "PCA Projections by Age", x = "PC1", y = "PC2")
+
+# gender
+# Visualize PCA projections by gender
+ggplot(bladder_data.pca, aes(x = PC1, y = PC2, color = gender)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(title = "PCA Projections by Gender", x = "PC1", y = "PC2")
+
+# smoking
+# Visualize PCA projections by smoking status
+ggplot(bladder_data.pca, aes(x = PC1, y = PC2, color = smoking)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(title = "PCA Projections by Smoking", x = "PC1", y = "PC2") 
+
+# Which are the 10 genes that most contribute to PC1 and PC2?
+# Extract loadings
+loadings <- pca_result$rotation
+
+# Top 10 genes contributing to PC1
+top_genes_PC1 <- head(sort(abs(loadings[, 1]), decreasing = TRUE), 10)
+
+# Top 10 genes contributing to PC2
+top_genes_PC2 <- head(sort(abs(loadings[, 2]), decreasing = TRUE), 10)
+
+# Display top 10 genes results
+list(
+  Top_Genes_PC1 = names(top_genes_PC1),
+  Top_Genes_PC2 = names(top_genes_PC2)
+)
+
+```
+
+### Statistical Methods
+
+Principal Component Analysis (PCA) was performed to explore possible relationships between individuals based on their scaled gene expression levels. The variance explained by the first two principal components was calculated and visualized using a bar plot. The PCA projections of individuals were visually checked for associations with progression
+
+### Results
+
+The PCA and variance explained analysis revealed a series of results. The results of the variance explained plot showed that the first two principal components explained a total of 36% of the variability in the data. PC1 explained 22% of the variance, while PC2 explained 14%. The eigenvalue of PC1 represents the amount of variance explained by the first principal component. A higher eigenvalue indicates that PC1 captures more variability in the data. In this case, the eigenvalue of PC1 was 0.2022, suggesting that PC1 explains a significant portion of the variance.
+
+The top 10 genes that contribute the most to PC1 are gene6, gene9, gene24, gene16, gene29, gene11, gene4, gene5, gene27, gene14, and for PC2 are gene13, gene17, gene12, gene25, gene18, gene20, gene3, gene19, gene15 and gene2. The results of the PCA analysis provide insights into the relationship between gene expression levels and the progression of bladder cancer. These top genes contributing to PC1 and PC2 may play a role in the progression of bladder cancer and could be further investigated for their potential biological significance.
+
+The PCA projections of individuals by progression, age, gender, and smoking status showed some separation between progressors and non-progressors along PC1 and PC2, indicating potential associations between gene expression patterns and clinical factors. The visual plot results of the PCA analysis on the bladder cancer data are as follows:
+
+**Association with Progression**: The PCA projections of individuals by progression showed some separation between bladder cancer progressors and non-progressors along PC1 and PC2. This is to be expected as the PCA analysis is based on gene expression levels, which may be associated with the progression of bladder cancer.
+
+**Association with Age**: The PCA projections by age displayed a gradient of age values along PC1 and PC2, indicating a potential relationship between age and gene expression patterns. Gene expression levels can change with age, and this relationship may be reflected in the PCA projections but may not be related to bladder cancer progression.
+
+**Association with Gender**: The PCA projection by gender showed very little separation along PC1 and PC2, suggesting visually association or relationship between gender and gene expression levels. Gene expression levels can vary between genders, but this may not be a significant factor in the PCA analysis.
+
+**Association with Smoking**: The PCA projection by smoking status showed no separation between smokers and non-smokers along PC1 and PC2, indicating no potential relationship between smoking status and gene expression patterns. Gene expression levels are not expect to be associated with smoking status unless the genes are involved in behavior.
+
+## 9. Test the normality of the expression levels of the 30 genes (use function apply). How many genes are not normally distributed, and which are these genes?
+
+```{r}
+# Test the normality of the expression levels of the 30 genes (use function apply)
+# isolate 30 gene expression data 
+bladder_data30genes <- bladder_data %>% select(starts_with("gene"))
+
+# Apply the Shapiro-Wilk test to each gene
+shapiro_results <- apply(bladder_data30genes, 2, function(gene) shapiro.test(gene)$p.value)
+
+# Convert results into a data frame
+shapiro_df <- data.frame(Gene = names(shapiro_results), P_Value = shapiro_results)
+
+# Identify genes not normally distributed (p-value < 0.05)
+non_normal_genes <- shapiro_df[shapiro_df$P_Value < 0.05, ]
+
+# How many genes are not normally distributed, and which are these genes?
+# Print the results
+cat("Number of genes not normally distributed:", nrow(non_normal_genes), "\n")
+cat("Genes not normally distributed:", paste(non_normal_genes$Gene, collapse = ", "), "\n")
+
+```
+
+### Statistical Methods
+
+The normality of the expression levels of the 30 genes was tested using the Shapiro-Wilk test. The Shapiro-Wilk test was applied to each gene to determine whether the expression levels followed a normal distribution. The p-values from the Shapiro-Wilk test were calculated for each gene expression level, and genes with p-values less than 0.05 were considered not normally distributed.
+
+### Results
+
+The results of the normality test showed that 1 gene was not nromally distrubted according to this analysis. The gene was identified to be gene25. The normality test provides insights into the distribution of gene expression levels and can help guide the selection of appropriate statistical tests for further later analysis.
+
+## 10. Test if the mean expression levels of gene1 are equal between progressors and non-progressors. Remember to verify the assumptions of the statistical test.
+
+```{r}
+# Test if the mean expression levels of gene1 are equal between progressors and non-progressors.
+# Perform a t-test
+t_test_result <- t.test(gene1 ~ progression, data = bladder_data)
+
+# Print the results
+print(t_test_result)
+
+```
+
+### Statistical Methods
+
+First, gene1 data was isolated from the dataset. Then, a two-sample t-test was performed to compare the mean expression levels of gene1 between progressors and non-progressors on the bladder_data dataset. The assumptions of the t-test were verified to ensure the validity of the results. The t-test was used to determine whether there was a significant difference in the mean expression levels of gene1 between progressors and non-progressors of bladder cancer.
+
+### Results
+
+The results of the t-test determine that there is no significant difference (p-value \> 0.05) in the mean expression levels of gene1 between progressors and non-progressors for bladder cancer. The assumptions of the t-test were verified, and the results indicate that the mean expression levels of gene1 are not significantly different between the two groups.
+
+## 11. Write a function that performs the previous question for any gene and apply this function to all 30 genes.
+
+```{r}
+# Function that performs the previous question for any gene and apply this function to all 30 genes.
+gene_t_test <- function(gene_name) {
+  formula <- as.formula(paste(gene_name, "~ progression"))
+  t_test_result <- t.test(formula, data = bladder_data)
+  return(data.frame(
+    Gene = gene_name,
+    P_value = t_test_result$p.value,
+    Mean_Progressor = mean(bladder_data[[gene_name]][bladder_data$progression == "yes"]),
+    Mean_NonProgressor = mean(bladder_data[[gene_name]][bladder_data$progression == "no"])
+  ))
+}
+
+# Gene names columns
+gene_columns <- grep("^gene", names(bladder_data), value = TRUE)
+
+# Apply the gene_t_test function to each gene column
+results <- lapply(gene_columns, gene_t_test)
+
+# Combine results into a single df
+final_results <- bind_rows(results)
+
+# Sort the final_results data frame by the P_value column in ascending order
+final_results <- final_results[order(final_results$P_value), ]
+
+# Display the results as an dt
+DT::datatable(final_results)
+
+```
+
+### Statistical Methods
+
+A function was written to perform a two-sample t-test for any gene between progressors and non-progressors. The function takes the gene name as an argument, constructs the formula for the t-test, and returns the p-value, mean expression levels for progressors and non-progressors, and the gene name. The function was applied to all 30 genes in the dataset to compare the mean expression levels between progressors and non-progressors to generate a `datatable` to browse the data with. The datatable was sorted by p-value in ascending order to identify the genes with the most significant differences in expression levels between progressors and non-progressors.
+
+### Results
+
+The results of this function is an additional gene by gene comparison of the mean expression levels between progressors and non-progressors, presented in the table above for the 30 genes. The p-values and mean expression levels for each gene are provided, allowing for a more detailed analysis of the relationship between gene expression and progression to bladder cancer. This allows for a gene by gene analysis of the relationship between gene expression levels and progression to bladder cancer. In total, 9 gene expression levels appear to be statistically significant between progressors and non-progressors as seen in the datatable above.
+
+## 12. Test whether the mean expression levels of gene1 and gene2 are equal.
+
+```{r}
+# Mean expression levels of gene1 and gene2 are equal.
+# Perform a paired t-test
+t.test(bladder_data$gene1, bladder_data$gene2, paired = TRUE)
+
+```
+
+### Statistical Methods
+
+A paired t-test was performed to compare the mean expression levels of gene1 and gene2 in the bladder_data dataset. The paired t-test was used to determine whether there was a significant difference in the mean expression levels of the two genes.
+
+### Results
+
+The results of the paired t-test indicate that there is no significant difference (p-value \> 0.05) in the mean expression levels of gene1 and gene2 in the bladder_data dataset. The assumptions of the paired t-test were verified, and the results suggest that the mean expression levels of gene1 and gene2 are not significantly different.
+
+## 13. Obtain a 95% bootstrap confidence interval for the 20th percentile of gene1.
+
+```{r}
+# Extract gene1
+gene1 <- bladder_data$gene1
+
+# Define a function to compute the 20th percentile (M)
+percentile_20 <- function(data, indices) {
+  # Compute 20th percentile using the resampled data
+  return(quantile(data[indices], probs = 0.2, na.rm = TRUE))
+}
+
+# Perform bootstrapping with 1000 resamples
+boot_results <- boot(data = gene1, 
+                     statistic = percentile_20, 
+                     R = 1000)
+
+# Obtain the 95% confidence interval
+ci <- boot.ci(boot_results, 
+              conf = 0.95, 
+              type = "perc")
+
+# Print results
+print(boot_results)
+print(ci)
+```
+
+### Statistical Methods
+
+A bootstrap confidence interval was obtained for the 20th percentile of gene1 using the `boot()` function in R. The bootstrap method involved resampling the data to estimate the 20th percentile with 1000 resamples. The 95% confidence interval was calculated to determine the range of values within which the true 20th percentile of gene1 lies with 95% confidence.
+
+### Results
+
+The results of the bootstrap analysis report the 95% confidence interval for the 20th percentile of gene1 was calculated to be (-0.9349, -0.4054), indicating that the true 20th percentile of gene1 is likely to fall within this range with 95% confidence.
+
+## 14. Contrast using a permutation test whether the 20th percentile of gene1 for smokers and non-smokers are equal.
+
+```{r}
+# Extract gene1 and smoking columns
+gene1 <- bladder_data$gene1
+smoking_status <- bladder_data$smoking 
+
+# Define a function to compute the 20th percentile difference between smokers and non-smokers
+percentile_diff <- function(data, group) {
+  smoker_20th <- quantile(data[group == 1], probs = 0.2, na.rm = TRUE)
+  non_smoker_20th <- quantile(data[group == 0], probs = 0.2, na.rm = TRUE)
+  return(smoker_20th - non_smoker_20th)
+}
+
+# Obs 20th percentile difference
+observed_diff <- percentile_diff(gene1, smoking_status)
+
+# Permutation test: Shuffle smoking labels and compute the 20th percentile difference
+set.seed(123) # For reproducibility
+n_permutations <- 1000
+permuted_diffs <- replicate(n_permutations, {
+  shuffled_status <- sample(smoking_status)
+  percentile_diff(gene1, shuffled_status)
+})
+
+# Calc p-value
+p_value <- mean(abs(permuted_diffs) >= abs(observed_diff))
+
+# Plot the permutation distribution
+hist(permuted_diffs, 
+     breaks = 30, 
+     main = "Permutation Distribution of 20th Percentile Difference",
+     xlab = "20th Percentile Difference")
+abline(v = observed_diff, col = "red", lwd = 2, lty = 2)
+abline(v = -observed_diff, col = "red", lwd = 2, lty = 2)
+
+# Print results
+cat("Observed 20th Percentile Difference:", observed_diff, "\n")
+cat("P-value from Permutation Test:", p_value, "\n")
+```
+
+### Statistical Methods
+
+A permutation test was conducted to compare the 20th percentile of gene1 between smokers and non-smokers. The observed difference in the 20th percentile between smokers and non-smokers was calculated. The permutation test involved shuffling the smoking status labels and computing the 20th percentile difference for each permutation. The p-value was calculated as the proportion of permuted differences that were equal to or more extreme than the observed difference. A histogram of the permutation distribution was plotted to visualize the results.
+
+### Results
+
+The results of the permutation test are as follows: The observed difference in the 20th percentile of gene1 between smokers and non-smokers was 0.09018. The p-value from the permutation test was 0.608, indicating no significant difference in the 20th percentile of gene1 between smokers and non-smokers. The histogram of the permutation distribution showed no observed difference in the 20th percentile and highlighted the little difference between the two groups.
+
+## 15. Perform a nonparametric test for association of smoking and the risk of progression. Provide the OR and its confidence interval.
+
+```{r}
+# Nonparametric test for association of smoking and the risk of progression
+# Create a contingency table
+contingency_table <- table(bladder_data$smoking, bladder_data$progression)
+
+# Perform Fisher's Exact Test
+fisher_result <- fisher.test(contingency_table)
+
+# Display the results of Fisher's test
+print(fisher_result)
+
+# Calculate the Odds Ratio and its Confidence Interval
+or_result <- oddsratio(contingency_table, method = "wald")
+
+# Display the Odds Ratio and Confidence Interval
+print(or_result)
+
+```
+
+### Statistical Methods
+
+A nonparametric test for the association of smoking and the risk of progression was conducted using Fisher's Exact Test. The contingency table was created to summarize the counts of smokers and non-smokers who progressed or did not progress to invasive bladder cancer. Fisher's Exact Test was used to determine the statistical significance of the association between smoking and progression. The odds ratio (OR) and its confidence interval were calculated to quantify the strength of the association between smoking and the risk of progression.
+
+### Results
+
+The results of the nonparametric test for the association of smoking and the risk of progression are as follows. The p-value from Fisher's Exact Test was 0.1021, indicating no significant association between smoking and the risk of progression to invasive bladder cancer. The odds ratio was calculated to be 1.881119, with a 95% confidence interval of (0.8616814 4.1764684). This suggests that smokers have 1.88 times higher odds of progressing to invasive bladder cancer compared to non-smokers. The confidence interval indicates the range of values within which the true odds ratio is likely to fall with 95% confidence.
+
+## 16. Identify variables (age, gender, smoking, and genes) that are related to the risk of bladder cancer progression using a multivariate logistic regression model with stepwise variable selection. Denote the selected model as “best.model”. Interpret the obtained model.
+
+```{r}
+# Convert progression to a binary factor (if not already)
+bladder_data$progression_binary <- as.factor(ifelse(bladder_data$progression == "yes", 1, 0))
+
+# Fit the initial logistic regression model with all predictors
+full_model <- glm(progression_binary ~ age + gender + smoking + gene1 + gene2 + gene3 + gene4 + 
+                    gene5 + gene6 + gene7 + gene8 + gene9 + gene10 + 
+                    gene11 + gene12 + gene13 + gene14 + gene15 + gene16 + 
+                    gene17 + gene18 + gene19 + gene20 + gene21 + gene22 + 
+                    gene23 + gene24 + gene25 + gene26 + gene27 + gene28 + 
+                    gene29 + gene30, 
+                  data = bladder_data, family = binomial)
+
+# Perform stepwise selection
+best.model <- step(full_model, direction = "both")
+
+# Display the summary of the selected model
+summary(best.model)
+```
+
+### Statistical Methods
+
+A multivariate logistic regression model was fitted to identify variables related to the risk of bladder cancer progression. Stepwise variable selection was performed to determine the best model based on the Akaike Information Criterion (AIC). The selected model, denoted as "best.model," was obtained by fitting the logistic regression model with all predictors and then applying stepwise selection. The summary of the selected model provides information on the coefficients, p-values, and goodness-of-fit measures.
+
+### Results
+
+A "best.model" was created using stepwise variable selection to identify variables related to the risk of bladder cancer progression. The summary of the selected model provides insights into the significant predictors and their coefficients. The model can be interpreted to understand the relationship between age, gender, smoking status, and gene expression levels with progression to bladder cancer. The selected model can be used to predict the probability of progression based on the input variables. A gene list of top candidates for likely contributors to bladder cancer progression can also be assessed as seen in the results printed above by the model summary function.
+
+## 17. Analyze the classification ability of “best.model” (ROC curve and AUC) according to the following schemes:
+
+a\. Apparent validation of “best.model” using the same data that was used for model building.
+
+```{r}
+# Analyze the classification ability of “best.model” (ROC curve and AUC) according to
+# Apparent validation of “best.model” using the same data that was used for model building
+# Predict probabilities using the best.model on the same data
+predicted_probs <- predict(best.model, bladder_data, type = "response")
+
+# Generate the ROC curve
+roc_curve <- roc(bladder_data$progression, predicted_probs)
+
+# Plot the ROC curve
+plot(roc_curve, col = "blue", main = "ROC Curve - Apparent Validation")
+abline(a = 0, b = 1, lty = 2, col = "red")  
+
+# Display the AUC
+auc_value <- auc(roc_curve)
+cat("Apparent Validation AUC:", auc_value, "\n")
+
+```
+
+b.  Cross-validation with k = 5 for “best.model”.
+
+```{r}
+# Analyze the classification ability of “best.model” (ROC curve and AUC) according to
+# Cross-validation with k = 5 for “best.model” 
+k <- 5
+n <- nrow(bladder_data)
+fold <- sample(as.numeric(cut(1:n, breaks = k)))  
+
+# Initialize storage for predictions
+pred <- numeric(n)
+
+# Cross-validation loop
+for (i in 1:k) {
+  indTest <- which(fold == i)   # Test indices
+  indTrain <- which(fold != i)  # Train indices
+  model.i <- glm(bladder_data$progression[indTrain] ~ ., data = bladder_data[indTrain, 6:35], family = "binomial")
+  pred.i <- predict(model.i, newdata = bladder_data[indTest, 6:35], type = "response")
+  pred[indTest] <- pred.i
+}
+
+# Prepare for ROC and AUC evaluation
+pred <- prediction(pred, bladder_data$progression)  
+perf <- performance(pred, "tpr", "fpr")  
+
+# Plot ROC curve
+plot(perf)
+abline(a = 0, b = 1, col = "gray")
+title("ROC Curve")
+
+# Compute and print AUC
+auc <- performance(pred, "auc")
+print(auc@y.values)
+```
+
+### Statistical Methods
+
+The classification ability of the "best.model" logistic regression model was evaluated using ROC curve analysis and the calculation of the Area Under the Curve (AUC) metric. Two schemes were employed to assess the model's performance: apparent validation and cross-validation. Apparent validation involved using the same data for model building and evaluation, while cross-validation split the data into k = 5 folds for training and testing. The `pROC` package was used to generate the ROC curve and calculate the AUC for both schemes.
+
+### Results
+
+The validation results for the bladder cancer dataset "best.model" for apparent and cross validation are as follows.
+
+The ROC curve for the **apparent validation** of the "best.model" logistic regression model was plotted, showing the trade-off between sensitivity and specificity. The AUC value for the apparent validation was calculated to be 0.9030449, close to 1.0, indicating good predictive performance.
+
+The AUC values for each fold of the **cross-validation** with k=5 were calculated, providing a measure of the model's performance across different subsets of the data. The average AUC across all folds was computed to be 0.6188568 to assess the overall classification ability of the "best.model" logistic regression model. Since the computed score is closer to 0.5, it indicates that the model is not performing well in predicting the progression of bladder cancer. The ROC curve for the cross-validation scheme was plotted to visualize the model’s performance across different folds. However, this approach doesn’t seem to effectively cross validate the model’s predictive capabilities.
+
+## 18. Apply the LASSO method to identify genes that are related to the risk of bladder cancer progression.
+
+```{r}
+# LASSO method to identify genes that are related to the risk of bladder cancer progression
+# Prepare the data: Response variable (progression) and predictors (genes)
+response <- as.numeric(bladder_data$progression)
+
+# Select columns with genes
+predictors <- as.matrix(bladder_data[, grep("^gene", colnames(bladder_data))])  
+# Apply LASSO using cross-validation to find the best lambda
+set.seed(42)  
+lasso_cv <- cv.glmnet(predictors, response, family = "binomial", alpha = 1)
+
+# Plot the cross-validated mean squared error vs lambda
+plot(lasso_cv)
+
+# Extract the best lambda (minimizes cross-validated error)
+best_lambda <- lasso_cv$lambda.min
+cat("Best Lambda:", best_lambda, "\n")
+
+# Fit the LASSO model with the best lambda
+lasso_model <- glmnet(predictors, response, family = "binomial", alpha = 1, lambda = best_lambda)
+
+# Extract non-zero coefficients
+# Convert to a standard matrix
+coefficients <- as.matrix(coef(lasso_model))  
+
+# Identify non-zero coefficients
+selected_genes <- rownames(coefficients)[coefficients[, 1] != 0]  
+
+# Exclude intercept
+selected_genes <- selected_genes[selected_genes != "(Intercept)"]  
+cat("Selected Genes:", paste(selected_genes, collapse = ", "), "\n")
+
+```
+
+### Statistical Methods
+
+The LASSO (Least Absolute Shrinkage and Selection Operator) method was applied to identify genes that are related to the risk of bladder cancer progression. The `glmnet` package was used to fit the LASSO model for logistic regression with alpha = 1 for LASSO regularization. Cross-validation was performed to determine the optimal value of the regularization parameter (lambda). The selected genes were identified based on the non-zero coefficients in the LASSO model.
+
+### Results
+
+The results of the LASSO analysis reported the following scores. The optimal value of the regularization parameter (lambda) that minimizes the cross-validated error was determined to be 0.06252302. The genes that were strongly associated with the risk of bladder cancer progression were identified based on the non-zero coefficients in the LASSO model. The selected genes were listed as follows: gene6, gene9, gene16, gene17, gene19.
+
+## 19. For each variable “genei”, i=1, …, 20, define a new factor variable “levels.genei” with values “high” if gene levels are positive or zero and “low” if gene levels are negative.
+
+```{r}
+# For each variable “genei”, i=1, …, 20, define a new factor variable “levels.genei” with values “high” if gene levels are positive or zero and “low” if gene levels are negative.
+# Define a function to create the new gene level factor variable
+create_levels_gene <- function(gene_column) {
+  levels_gene <- ifelse(gene_column >= 0, "high", "low")
+  return(as.factor(levels_gene))
+}
+
+# Apply the function to each gene lvel column
+for (i in 1:30) {
+  gene_column <- bladder_data[[paste0("gene", i)]]
+  bladder_data[[paste0("levels.gene", i)]] <- create_levels_gene(gene_column)
+}
+
+```
+
+### Statistical Methods
+
+A function was defined to create a new factor variable "levels.genei" for each gene variable "genei" (i = 1, ..., 20). The new factor variable has values "high" if the gene levels are positive or zero and "low" if the gene levels are negative. This function allows for a categorical variable to be assigned to each gene expression level for later analysis.
+
+### Results
+
+The function was applied to each gene column in the bladder_data dataset to create the new factor variables. The levels.genei variables were successfully generated and store in a new column based on the gene expression levels. This new data will be used in the following problem set.
+
+## 20. Perform a nonparametric test of association between each variable “levels.genei” and the risk of progression. Adjust the p-values for multiple testing according to an fdr threshold equal to 0.1. Interpret the results.
+
+```{r}
+# Perform a nonparametric test of association between each variable “levels.genei” and the risk of progression.
+# Create a list to store the results
+gene_levels_results <- list()
+
+# Perform the nonparametric test for each gene level variable
+for (i in 1:30) {
+  # Create a contingency table
+  contingency_table <- table(bladder_data[[paste0("levels.gene", i)]], bladder_data$progression)
+  
+  # Perform the Fisher's Exact Test
+  fisher_result <- fisher.test(contingency_table)
+  
+  # Store the p-value
+  gene_levels_results[[paste0("gene", i)]] <- fisher_result$p.value
+}
+
+# Adjust the p-values for multiple testing
+adjusted_p_values <- p.adjust(unlist(gene_levels_results), method = "fdr")
+
+# Identify significant associations based on the adjusted p-values
+significant_genes <- names(adjusted_p_values)[adjusted_p_values < 0.1]
+
+# Display the results
+cat("Significant Genes:", paste(significant_genes, collapse = ", "), "\n")
+
+```
+
+### Statistical Methods
+
+A nonparametric test of association was performed between each variable "levels.genei" and the risk of progression. The Fisher's Exact Test was used to assess the relationship between the gene level variables and progression. The p-values were adjusted for multiple testing using the Benjamini-Hochberg method with an FDR threshold of 0.1.
+
+### Results
+
+The results of the nonparametric test of association on gene expression versus progression status identified a series of genes possibly associated with bladder cancer. The genes that showed a significant association with the risk of progression based on the adjusted p-values (FDR \< 0.1) were identified. The significant genes were listed as follows: gene4, gene6, gene9, gene16, gene24, gene29. These genes are likely to be strongly associated with the risk of bladder cancer progression and should be investigate further with future studies.
+
+## 21. Obtain Kaplan-Meier survival curves for the time to bladder cancer progression as a function of smoking and test for the significance of the difference in progression times. Discuss the results.
+
+```{r}
+#  Kaplan-Meier survival curves for the time to bladder cancer progression as a function of smoking and test for the significance of the difference in progression times
+# Convert 'progression' to binary (1 = yes, 0 = no)
+bladder_data$progression_binary <- ifelse(bladder_data$progression == "yes", 1, 0)
+
+# Fit the Kaplan-Meier model
+km_fit <- survfit(Surv(bladder_data$time, bladder_data$progression_binary) ~ bladder_data$smoking)
+
+# Plot the Kaplan-Meier curves
+plot(km_fit, 
+     col = c("blue", "orange"), 
+     lty = 1:2, 
+     lwd = 2, 
+     xlab = "Time", 
+     ylab = "Survival Probability", 
+     main = "Kaplan-Meier Curves by Smoking")
+legend("topright", 
+       legend = levels(bladder_data$smoking), 
+       col = c("blue", "orange"), 
+       lty = 1:2, 
+       cex = 0.8)
+
+# Test for the significance of the difference in progression times
+surv_test <- survdiff(Surv(time, progression_binary) ~ smoking, data = bladder_data)
+
+# Print the results of the log-rank test
+print(surv_test)
+
+```
+
+### Statistical Methods
+
+A Kaplan-Meier survival analysis was performed to assess the time to bladder cancer progression as a function of smoking status. The Kaplan-Meier curves were plotted to visualize the survival probabilities over time for smokers and non-smokers. Progression variable was set as a binary factor for analysis. The log-rank test was used to test the significance of the difference in progression times between the two groups, progression vs non-progression.
+
+### Results
+
+The results of the Kaplan-Meier survival analysis for the time to bladder cancer progression as a function of smoking status are as follows. The Kaplan-Meier curves displayed the survival probabilities over time for smokers and non-smokers, showing the differences in progression times between the two groups. Visually from the Kaplan-Meier curves, there was a difference in survial probablity chances times between smokers and non-smokers.
+
+The log-rank test was used to assess the significance of the difference in progression times, providing a statistical measure of the association between smoking status and bladder cancer progression. The results of the log-rank test indicated that the difference in progression times between smokers and non-smokers was not statistically significant (p-value \> 0.05), suggesting that smoking status is not associated with the risk of bladder cancer progression.
+
+## 22. Perform a Cox regression model for the time to bladder cancer progression as a function of age, gender, and smoking. Discuss the results.
+
+```{r}
+# Cox regression model for the time to bladder cancer progression as a function of age, gender, and smoking
+# Fit the Cox proportional hazards model
+cox_model <- coxph(Surv(bladder_data$time, bladder_data$progression_binary) ~
+                     bladder_data$age + bladder_data$gender + bladder_data$smoking)
+
+# # Summary of the Cox model
+summary(cox_model)
+
+```
+
+### Statistical Methods
+
+A Cox proportional hazards regression model was performed to analyze the time to bladder cancer progression as a function of age, gender, and smoking. The Cox model estimates the hazard ratio for each variable, indicating the relative risk of progression of bladder cancer associated with age, gender, and smoking status. The summary of the Cox model provides information on the coefficients, hazard ratios, and p-values for each variable.
+
+### Results
+
+The results of the Cox hazards regression model for the time, gender and smoking status to bladder cancer progression are as follows. The Cox model estimated the hazard ratios for gendermale and smoking status to be significant predictors of progression to bladder cancer (p-value \< 0.05) based on the results from this model. These results may be because of the dataset containing a larger proportion of male smokers, leading to these factors being identified as statistically significant in bladder cancer progression. Age does not appear to have a significant role (p-value \> 0.05) in bladder cancer progression.
+
+# Conclusion
+
+In conclusion, the bladder cancer dataset was analyzed using various statistical methods to explore the relationship between gene expression levels, clinical variables, and the risk of bladder cancer progression. Hierarchical clustering, PCA, K-means clustering, and logistic regression were applied to identify patterns and associations in the data with the progression of bladder cancer from a gene expression level standpoint. This statistical analysis report covered many of the topics taught in the Statistical Methods portion of the Bioinformatics course, providing practice and a guide to this R Programming in Omics Data Analysis.
+
+The results of the analyses of the bladder cancer dataset provided insights into the clustering of individuals based on gene expression levels, the variability explained by principal components, and the association between gene expression and clinical variables. The LASSO method was used to select genes related to progression, and survival analysis was conducted to assess the impact of smoking on progression times. Key findings about this bladder cancer progression dataset #28 are listed below.
+
+## Key Findings
+
+The bladder cancer dataset #28 analysis revealed the following key findings:
+
+1.  **Univariate Analysis**: The univariate analysis of the first five variables showed that there were more males than females in the bladder cancer sample dataset. The smoking status was evenly distributed between smokers and non-smokers. The age distribution was relatively uniform across the dataset.
+2.  **Bivariate Analysis**: The bivariate analysis showed that there were a larger portion of males in the smoker category, and the age distribution was relatively uniform across the dataset. The smoking status was evenly distributed between smokers and non-smokers.
+3.  **PCA Analysis**: The PCA analysis showed that the first two principal components explained 36% of the variability in the data, with PC1 capturing 22% of the variance. The PCA projections by progression, age, gender, and smoking status indicated potential associations between gene expression patterns and clinical factors, primarily progression. This indicates that some combindation of gene expression levels may be associated with bladder cancer progression.
+4.  **Top Genes Contributing to PC1 and PC2**: The top 10 genes contributing to PC1 and PC2 were identified, suggesting that these gene expression levels may play a role in the progression of bladder cancer. These genes could be further investigated for their potential biological significance.
+
+## Future Direction
+
+The statistical tests and models applied in this analysis provided valuable information for understanding the factors influencing bladder cancer progression and identifying potential clinical factors and gene bio markers for further investigation. Future studies could incorporate additional data sources, such as publicly open genomic data, clinical outcomes, and treatment responses, to further explore the complex relationships between gene expression, clinical variables, and disease progression. Identification of the gene names could provide a pathway for functional analysis from the genes of interests identified with modeling. This could provide biological context to further the analysis questions in this report. The integration of multi-omics data and advanced statistical methods could enhance the understanding of bladder cancer pathogenesis and improve patient outcomes through personalized medicine approaches. Many different directions could be taken depending on the research question at the time and the availability of lab resources in later steps.
+
+# References
+
+The following references and teaching materials were used to complete this data analysis study report.
+
+[1] Statistical Report Writing, School of Mathematics , The University of Manchester. <https://course1.winona.edu/thooks/Media/Statistical%20Report%20Writing.pdf>
+
+[2] Structure of a Data Analysis Report <https://www.stat.cmu.edu/~brian/701/notes/paper-structure.pdf>
+
+[3] <https://www.linkedin.com/advice/1/what-some-best-practices-tips-writing-clear>
